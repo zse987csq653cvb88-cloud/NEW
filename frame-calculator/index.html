@@ -109,6 +109,7 @@ const priceCatalog=[
 let costState={rates:{},base:'wood36',front:'ps36',prices:{},history:[]};try{let c=JSON.parse(localStorage.getItem('yixin-cost-v1'));if(c)costState={...costState,...c}}catch{}
 costState.rates = Object.assign(Object.create(null), costState.rates);
 costState.paper = Object.assign({on:'yes',rate:'',unit:'cm',l:'',w:'',q:'1'}, costState.paper);
+costState.auto = Object.assign({back:true,front:true}, costState.auto);
 function readPrice(raw) {
  if (raw == null || String(raw).trim() === '') return null;
  const price = Number(raw);
@@ -135,20 +136,33 @@ function perSheetCopies(w, h, W, H, kerf, rotate) {
  }
  return best;
 }
+// 逐尺寸比較各種整板：每件成本最低優先，相同時選利用率較高的。
+function evalBoards(cands, r, kerf, rotate) {
+ const opts = cands.map(p => {
+  const W = p.size[1] * 303, H = p.size[0] * 303, price = readPrice(unitPrice(p));
+  const n = perSheetCopies(mm(r.w), mm(r.h), W, H, kerf, rotate);
+  return {p, price, n, util: n ? n * mm(r.w) * mm(r.h) / (W * H) * 100 : 0, each: n ? price / n : Infinity};
+ });
+ const best = opts.filter(o => o.n > 0).sort((a, b) => Math.abs(a.each - b.each) > 0.005 ? a.each - b.each : b.util - a.util)[0];
+ return {opts, best};
+}
+// 自動：同一類（木板／塑膠板、PS 透明／壓克力）的所有規格；手動：只有選定的那一種。
+function boardFamily(sel, auto) { return priceCatalog.filter(c => auto ? (!!c.front === !!sel.front && c.cat === sel.cat) : c.id === sel.id); }
+function priceInputs(list) { return list.map(p => `<label>${p.name}　每張進價（元）<input data-pid="${p.id}" type="number" min="0" step="0.01" placeholder="請填進價" value="${esc(unitPrice(p) ?? '')}"></label>`).join(''); }
 function renderCost(){
  let styles=result?result.frame.map(f=>f.style):[],stockFeet=Number(result?.s.stock ?? $('stock').value)/30.3,base=priceCatalog.find(p=>p.id===costState.base&&!p.front)||priceCatalog[0],savedFront=priceCatalog.find(p=>p.id===costState.front),front=costState.front==='acrylic'||savedFront?.portion?acrylicItem():savedFront,options=(selected,filter)=>priceCatalog.filter(filter).map(p=>`<option value="${p.id}" ${selected===p.id?'selected':''}>${p.name}</option>`).join('');
- let html=`<div class="card"><h2>材料成本</h2><p class="muted">框條依使用根數計價。背板、PS 透明板與壓克力都按一張整板可裁的件數分攤。</p>${!result?'<p class="notice">先輸入尺寸、按「開始算料」，就能計算用量與成本。歷史價可以先查看及修改。</p>':''}<div class="fields">${styles.map((style,i)=>`<label>${esc(style)}：每台尺進價（元）<input data-rate="${i}" type="number" min="0" step="0.01" placeholder="請填進價" value="${esc(costState.rates[style]??'')}"><small>每根 ${money(stockFeet)} 台尺：${readPrice(costState.rates[style])===null?'待填':money(readPrice(costState.rates[style])*stockFeet)+' 元'}</small></label>`).join('')}</div><h3>背板：木板／塑膠板</h3><div class="fields"><label>分類<select id="cost-category"><option ${base.cat==='木板'?'selected':''}>木板</option><option ${base.cat==='塑膠板'?'selected':''}>塑膠板</option></select></label><label>背板品項<select id="cost-base">${options(base.id,p=>!p.front&&p.cat===base.cat)}</select></label><label>每張進價（元）<input id="cost-base-price" type="number" min="0" step="0.01" value="${unitPrice(base)}"></label></div><h3>透明／壓克力面板（需要才計入）</h3><div class="fields"><label>面板品項<select id="cost-front"><option value="none" ${!front?'selected':''}>不計面板</option>${options(front?.id,p=>p.front)}</select></label>${front?`<label>每張進價（元）<input id="cost-front-price" type="number" min="0" step="0.01" value="${unitPrice(front)??''}"></label>`:''}</div><p class="muted" style="font-size:13px">選壓克力 3×6、4×6 或 4×8 時，會同步「壓克力原料規格」。每件板材成本＝每張進價 ÷ 一張可裁件數。</p><h3>紙張處理費</h3><div class="fields"><label>是否計入<select id="paper-on"><option value="yes" ${costState.paper.on==='yes'?'selected':''}>計入</option><option value="no" ${costState.paper.on==='no'?'selected':''}>不計入</option></select></label><label>紙張長（公分）<input id="paper-l" type="number" min="0" step="0.1" placeholder="留空＝用上方尺寸" value="${esc(costState.paper.l)}"></label><label>紙張寬（公分）<input id="paper-w" type="number" min="0" step="0.1" placeholder="留空＝用上方尺寸" value="${esc(costState.paper.w)}"></label><label>件數<input id="paper-q" type="number" min="1" step="1" value="${esc(costState.paper.q)}"></label><label>單價（元／台尺）<input id="paper-rate" type="number" min="0" step="0.01" placeholder="請填單價" value="${esc(costState.paper.rate)}"></label></div><p class="muted" style="font-size:13px">長、寬輸入公分，系統會自動換算成台尺（÷ 30.3）。紙張處理費＝（長＋寬）台尺 × 每台尺單價 × 件數。長、寬兩格都留空的話，會自動用上方輸入的每個尺寸與數量計算。</p><div class="actions"><button class="primary" id="cost-refresh">更新成本</button><button id="cost-record">把目前單價記到歷史</button></div><div id="cost-report"></div></div>`;
+ let html=`<div class="card"><h2>材料成本</h2><p class="muted">框條依使用根數計價。背板、PS 透明板與壓克力都按一張整板可裁的件數分攤。</p>${!result?'<p class="notice">先輸入尺寸、按「開始算料」，就能計算用量與成本。歷史價可以先查看及修改。</p>':''}<div class="fields">${styles.map((style,i)=>`<label>${esc(style)}：每台尺進價（元）<input data-rate="${i}" type="number" min="0" step="0.01" placeholder="請填進價" value="${esc(costState.rates[style]??'')}"><small>每根 ${money(stockFeet)} 台尺：${readPrice(costState.rates[style])===null?'待填':money(readPrice(costState.rates[style])*stockFeet)+' 元'}</small></label>`).join('')}</div><h3>背板：木板／塑膠板</h3><div class="fields"><label>分類<select id="cost-category"><option ${base.cat==='木板'?'selected':''}>木板</option><option ${base.cat==='塑膠板'?'selected':''}>塑膠板</option></select></label><label>規格選擇<select id="cost-back-mode"><option value="auto" ${costState.auto.back?'selected':''}>自動：依利用率挑最划算</option><option value="manual" ${costState.auto.back?'':'selected'}>手動指定一種</option></select></label>${costState.auto.back?priceInputs(boardFamily(base,true)):`<label>背板品項<select id="cost-base">${options(base.id,p=>!p.front&&p.cat===base.cat)}</select></label><label>每張進價（元）<input id="cost-base-price" type="number" min="0" step="0.01" value="${unitPrice(base)}"></label>`}</div><h3>透明／壓克力面板（需要才計入）</h3><div class="fields"><label>面板品項<select id="cost-front"><option value="none" ${!front?'selected':''}>不計面板</option>${options(front?.id,p=>p.front)}</select></label>${front?`<label>規格選擇<select id="cost-front-mode"><option value="auto" ${costState.auto.front?'selected':''}>自動：依利用率挑最划算</option><option value="manual" ${costState.auto.front?'':'selected'}>手動指定一種</option></select></label>${costState.auto.front?priceInputs(boardFamily(front,true)):`<label>每張進價（元）<input id="cost-front-price" type="number" min="0" step="0.01" value="${unitPrice(front)??''}"></label>`}`:''}</div><p class="muted" style="font-size:13px">每件板材成本＝每張進價 ÷ 一張可裁件數。選「自動」時，會逐一尺寸比較同類的各種規格，挑每件成本最低（利用率較高）的；手動指定壓克力規格時，會同步「壓克力原料規格」。</p><h3>紙張處理費</h3><div class="fields"><label>是否計入<select id="paper-on"><option value="yes" ${costState.paper.on==='yes'?'selected':''}>計入</option><option value="no" ${costState.paper.on==='no'?'selected':''}>不計入</option></select></label><label>紙張長（公分）<input id="paper-l" type="number" min="0" step="0.1" placeholder="留空＝用上方尺寸" value="${esc(costState.paper.l)}"></label><label>紙張寬（公分）<input id="paper-w" type="number" min="0" step="0.1" placeholder="留空＝用上方尺寸" value="${esc(costState.paper.w)}"></label><label>件數<input id="paper-q" type="number" min="1" step="1" value="${esc(costState.paper.q)}"></label><label>單價（元／台尺）<input id="paper-rate" type="number" min="0" step="0.01" placeholder="請填單價" value="${esc(costState.paper.rate)}"></label></div><p class="muted" style="font-size:13px">長、寬輸入公分，系統會自動換算成台尺（÷ 30.3）。紙張處理費＝（長＋寬）台尺 × 每台尺單價 × 件數。長、寬兩格都留空的話，會自動用上方輸入的每個尺寸與數量計算。</p><div class="actions"><button class="primary" id="cost-refresh">更新成本</button><button id="cost-record">把目前單價記到歷史</button></div><div id="cost-report"></div></div>`;
  html+=`<div class="card"><h2>歷史價格</h2><p class="muted">單位：元／整張。這些是舊價參考，可改上面的進價後再算。單據交貨日寫 11/5，年份與含稅方式未載明。</p><div class="scroll"><table><thead><tr><th>分類</th><th>品項</th><th>歷史單價</th><th>來源／備註</th><th></th></tr></thead><tbody>${priceCatalog.filter(p=>p.price!=null).map(p=>`<tr><td>${p.cat}</td><td>${p.name}</td><td>${money(p.price)}</td><td>${p.source}</td><td><button data-apply="${p.id}">套用舊價</button></td></tr>`).join('')}</tbody></table></div>${costState.history.length?`<h3>自己記錄的價格</h3><div class="scroll"><table><tr><th>記錄日期</th><th>品項</th><th>單價</th></tr>${costState.history.slice().reverse().map(h=>`<tr><td>${esc(h.date)}</td><td>${esc(h.name)}</td><td>${money(h.price)} ${esc(h.unit)}</td></tr>`).join('')}</table></div>`:''}<p class="muted" style="font-size:13px">自填價格與記錄保存在這台裝置的瀏覽器，換手機或清除網站資料不會保留。</p></div>`;
  $('results').innerHTML=html;
- function collect(){document.querySelectorAll('[data-rate]').forEach(e=>costState.rates[styles[+e.dataset.rate]]=e.value);costState.prices[base.id]=$('cost-base-price').value;if(front)costState.prices[front.id]=$('cost-front-price').value;costState.paper={on:$('paper-on').value,unit:'feet',rate:$('paper-rate').value,l:$('paper-l').value,w:$('paper-w').value,q:$('paper-q').value};saveCost()}
+ function collect(){document.querySelectorAll('[data-rate]').forEach(e=>costState.rates[styles[+e.dataset.rate]]=e.value);if($('cost-base-price'))costState.prices[base.id]=$('cost-base-price').value;if(front&&$('cost-front-price'))costState.prices[front.id]=$('cost-front-price').value;document.querySelectorAll('[data-pid]').forEach(e=>costState.prices[e.dataset.pid]=e.value);if($('cost-back-mode'))costState.auto.back=$('cost-back-mode').value==='auto';if($('cost-front-mode'))costState.auto.front=$('cost-front-mode').value==='auto';costState.paper={on:$('paper-on').value,unit:'feet',rate:$('paper-rate').value,l:$('paper-l').value,w:$('paper-w').value,q:$('paper-q').value};saveCost()}
  $('cost-category').onchange=e=>{collect();costState.base=priceCatalog.find(p=>!p.front&&p.cat===e.target.value).id;saveCost();renderCost()};
- $('cost-base').onchange=e=>{collect();costState.base=e.target.value;saveCost();renderCost()};$('cost-front').onchange=e=>{collect();costState.front=e.target.value;let p=priceCatalog.find(p=>p.id===e.target.value);syncAcrylicSize(p);saveCost();renderCost()};
- document.querySelectorAll('[data-rate],#cost-base-price,#cost-front-price,#paper-rate,#paper-l,#paper-w,#paper-q').forEach(e=>e.oninput=()=>{collect();costReport(base,front)});
+ if($('cost-base'))$('cost-base').onchange=e=>{collect();costState.base=e.target.value;saveCost();renderCost()};['cost-back-mode','cost-front-mode'].forEach(id=>{if($(id))$(id).onchange=()=>{collect();saveCost();renderCost()}});$('cost-front').onchange=e=>{collect();costState.front=e.target.value;let p=priceCatalog.find(p=>p.id===e.target.value);syncAcrylicSize(p);saveCost();renderCost()};
+ document.querySelectorAll('[data-rate],#cost-base-price,#cost-front-price,[data-pid],#paper-rate,#paper-l,#paper-w,#paper-q').forEach(e=>e.oninput=()=>{collect();costReport(base,front)});
  $('paper-on').onchange=()=>{collect();renderCost()};
  $('cost-refresh').onclick=()=>{collect();renderCost()};
  $('cost-record').onclick = () => {
   collect();
-  const entries = [base, ...(front ? [front] : [])].map(p => ({
+  const entries = [...boardFamily(base, costState.auto.back), ...(front ? boardFamily(front, costState.auto.front) : [])].map(p => ({
    name: p.name, price: readPrice(unitPrice(p)), unit: '元／張'
   }));
   for (const style of styles) {
@@ -184,30 +198,39 @@ function costReport(base, front) {
   const bars = frame.bars.length;
   addCost(name, `${bars} 根 × ${money(feet)} 台尺 × ${money(rate)} 元`, bars * feet * rate);
  }
- const materials = [[base, +result.s.boardKerf]];
- if (front) materials.push([front, +result.s.acrylicKerf]);
  const rotate = result.s.rotate === 'yes';
- for (const [material, kerf] of materials) {
-  const price = readPrice(unitPrice(material));
-  const addIncomplete = usage => {
+ const notes = [];
+ const boardJobs = [[base, +result.s.boardKerf, costState.auto.back]];
+ if (front) boardJobs.push([front, +result.s.acrylicKerf, costState.auto.front]);
+ for (const [sel, kerf, auto] of boardJobs) {
+  const family = boardFamily(sel, auto);
+  const cands = family.filter(c => readPrice(unitPrice(c)) !== null);
+  const label = auto ? (sel.front ? (sel.cat === '壓克力' ? '壓克力' : 'PS 透明板') : sel.cat) + '（自動挑選）' : sel.name;
+  if (!cands.length) {
    complete = false;
-   lines.push(`<tr><td>${material.name}</td><td>${usage}</td><td>—</td></tr>`);
-  };
-  if (price === null) {
-   addIncomplete('請填有效進價');
+   lines.push(`<tr><td>${label}</td><td>請填有效進價</td><td>—</td></tr>`);
    continue;
   }
-  const W = material.size[1] * 303, H = material.size[0] * 303;
-  const copiesBySize = result.rows.map(({w, h}) => perSheetCopies(mm(w), mm(h), W, H, kerf, rotate));
-  if (copiesBySize.includes(0)) {
-   addIncomplete('有尺寸放不下，請換規格');
+  if (auto) {
+   const skipped = family.filter(c => !cands.includes(c)).map(c => c.name);
+   if (skipped.length) notes.push(`${skipped.join('、')} 未填進價，沒有納入自動比較。`);
+  }
+  const groups = new Map();
+  let unfit = false;
+  for (const r of result.rows) {
+   const {best} = evalBoards(cands, r, kerf, rotate);
+   if (!best) { unfit = true; break; }
+   if (!groups.has(best.p.id)) groups.set(best.p.id, {p: best.p, sum: 0, parts: []});
+   const g = groups.get(best.p.id);
+   g.sum += best.each * r.q;
+   g.parts.push(`#${r.id} ${money(r.w)}×${money(r.h)}：${money(best.price)} 元 ÷ 每張 ${best.n} 件 × ${r.q} 件（利用率 ${best.util.toFixed(0)}%）`);
+  }
+  if (unfit) {
+   complete = false;
+   lines.push(`<tr><td>${label}</td><td>有尺寸放不下，請換規格</td><td>—</td></tr>`);
    continue;
   }
-  const subtotal = result.rows.reduce((sum, {q}, i) => sum + price / copiesBySize[i] * q, 0);
-  const usage = result.rows.length === 1
-   ? `${money(price)} 元 ÷ 每張 ${copiesBySize[0]} 件 × ${result.rows[0].q} 件`
-   : `每張 ${money(price)} 元，依各尺寸可裁件數分攤`;
-  addCost(material.name, usage, subtotal);
+  for (const g of groups.values()) addCost(esc(g.p.name) + (auto ? '（自動挑選）' : ''), g.parts.join('<br>'), g.sum);
  }
  if (costState.paper.on === 'yes') {
   const paperRate = readPrice(costState.paper.rate);
@@ -217,41 +240,41 @@ function costReport(base, front) {
   } else {
    const manual = String(costState.paper.l).trim() !== '' || String(costState.paper.w).trim() !== '';
    const pl = readPrice(costState.paper.l), pw = readPrice(costState.paper.w), pq = readPrice(costState.paper.q);
-   let totalCm = null, desc = '';
+   const perPiece = cm => `${money(cm)} 公分 ÷ 30.3 ＝ ${money(cm / 30.3)} 台尺 × ${money(paperRate)} 元 ＝ ${money(cm / 30.3 * paperRate)} 元`;
+   let total = null;
+   const parts = [];
    if (!manual) {
-    totalCm = result.rows.reduce((n, r) => n + (r.w + r.h) * r.q, 0);
-    desc = `（長＋寬）合計 ${money(totalCm)} 公分（用上方尺寸）`;
+    total = 0;
+    for (const r of result.rows) {
+     total += (r.w + r.h) / 30.3 * paperRate * r.q;
+     parts.push(`#${r.id} 每件（${money(r.w)}＋${money(r.h)}）＝ ${perPiece(r.w + r.h)} × ${r.q} 件`);
+    }
    } else if (pl > 0 && pw > 0 && pq >= 1) {
-    totalCm = (pl + pw) * pq;
-    desc = `（長 ${money(pl)} ＋ 寬 ${money(pw)}）× ${money(pq)} 件 ＝ ${money(totalCm)} 公分`;
+    total = (pl + pw) / 30.3 * paperRate * pq;
+    parts.push(`每件（長 ${money(pl)} ＋ 寬 ${money(pw)}）＝ ${perPiece(pl + pw)} × ${money(pq)} 件`);
    }
-   if (totalCm === null) {
+   if (total === null) {
     complete = false;
     lines.push('<tr><td>紙張處理費</td><td>請填紙張長、寬與件數（或長寬都留空）</td><td>—</td></tr>');
    } else {
-    addCost('紙張處理費', `${desc} ÷ 30.3 ＝ ${money(totalCm / 30.3)} 台尺 × ${money(paperRate)} 元`, totalCm / 30.3 * paperRate);
+    addCost('紙張處理費', parts.join('<br>'), total);
    }
   }
  }
- let quantity=result.rows.reduce((n,r)=>n+r.q,0);$('cost-report').innerHTML=`<h3>這批 ${quantity} 個框的材料費</h3><div class="scroll"><table><tr><th>材料</th><th>用量</th><th>成本（元）</th></tr>${lines.join('')}</table></div><div class="stats" style="margin-top:16px"><div class="stat">${complete?'這批材料總成本':'已填部分小計'}<strong>$${money(totalCents / 100)}</strong></div></div>${!complete?'<p class="error">還有進價未填或尺寸放不下，目前不是完整總成本。</p>':''}<p class="notice">框條費用＝根數 × 每根台尺數 × 每台尺進價。背板與面板費用＝每張進價 ÷ 一張可裁件數 × 需求件數。紙張處理費＝（長＋寬，換算成台尺）× 每台尺單價 × 件數。</p><small>目前計材料費；未加入人工、運費、耗材或額外稅金。沿用輸入進價的含稅／未稅口徑。</small>`}
-// 板子利用率與規格建議：每個尺寸分別比較各種整板，用與成本相同的裁法算每張可裁件數。
+ let quantity=result.rows.reduce((n,r)=>n+r.q,0);$('cost-report').innerHTML=`<h3>這批 ${quantity} 個框的材料費</h3><div class="scroll"><table><tr><th>材料</th><th>用量</th><th>成本（元）</th></tr>${lines.join('')}</table></div><div class="stats" style="margin-top:16px"><div class="stat">${complete?'這批材料總成本':'已填部分小計'}<strong>$${money(totalCents / 100)}</strong></div></div>${!complete?'<p class="error">還有進價未填或尺寸放不下，目前不是完整總成本。</p>':''}${notes.length?`<p class="notice">${notes.map(esc).join('<br>')}</p>`:''}<p class="notice">框條費用＝根數 × 每根台尺數 × 每台尺進價。背板與面板費用＝每張進價 ÷ 一張可裁件數 × 需求件數（自動模式會逐尺寸挑每件成本最低的規格）。紙張處理費＝（長＋寬，換算成台尺）× 每台尺單價 × 件數。</p><small>目前計材料費；未加入人工、運費、耗材或額外稅金。沿用輸入進價的含稅／未稅口徑。</small>`}
+// 板子利用率與規格建議：每個尺寸分別比較各種整板，與成本計算用同一套判斷。
 function boardAdvice(rows, rotate, kerf) {
  const baseNow = priceCatalog.find(p => p.id === costState.base && !p.front) || priceCatalog[0];
  const cands = priceCatalog.filter(p => !p.front && p.cat === baseNow.cat && readPrice(unitPrice(p)) !== null);
  if (!cands.length) return `<div class="card"><h2>板子利用率與建議</h2><p class="error">「${baseNow.cat}」還沒有填好進價的板子，請先到「成本／歷史價」填進價。</p></div>`;
  let body = '';
  for (const r of rows) {
-  const opts = cands.map(p => {
-   const W = p.size[1] * 303, H = p.size[0] * 303, price = readPrice(unitPrice(p));
-   const n = perSheetCopies(mm(r.w), mm(r.h), W, H, kerf, rotate);
-   return {p, n, util: n ? n * mm(r.w) * mm(r.h) / (W * H) * 100 : 0, each: n ? price / n : Infinity};
-  });
-  const best = opts.filter(o => o.n > 0).sort((a, b) => Math.abs(a.each - b.each) > 0.005 ? a.each - b.each : b.util - a.util)[0];
+  const {opts, best} = evalBoards(cands, r, kerf, rotate);
   body += `<h3>#${r.id}　${r.w} × ${r.h} cm（${esc(r.style)}，${r.q} 件）</h3>`
    + (best ? `<p class="cut-instruction">建議用：${esc(best.p.name)}，每件約 ${money(best.each)} 元，利用率 ${best.util.toFixed(1)}%</p>` : '<p class="error">這個尺寸所有規格都放不下</p>')
-   + `<div class="scroll"><table><tr><th>規格</th><th>每張可裁</th><th>利用率</th><th>每件成本</th><th></th></tr>${opts.map(o => `<tr><td>${esc(o.p.name)}（${money(readPrice(unitPrice(o.p)))} 元）</td>${o.n ? `<td>${o.n} 件</td><td>${o.util.toFixed(1)}%</td><td>${money(o.each)} 元</td><td>${o === best ? '★ 建議' : ''}</td>` : '<td colspan="4">放不下</td>'}</tr>`).join('')}</table></div>`;
+   + `<div class="scroll"><table><tr><th>規格</th><th>每張可裁</th><th>利用率</th><th>每件成本</th><th></th></tr>${opts.map(o => `<tr><td>${esc(o.p.name)}（${money(o.price)} 元）</td>${o.n ? `<td>${o.n} 件</td><td>${o.util.toFixed(1)}%</td><td>${money(o.each)} 元</td><td>${o === best ? '★ 建議' : ''}</td>` : '<td colspan="4">放不下</td>'}</tr>`).join('')}</table></div>`;
  }
- return `<div class="card"><h2>板子利用率與建議（${baseNow.cat}）</h2><p class="muted">每個尺寸分別比較：利用率＝裁出的成品面積 ÷ 整張面積；每件成本＝每張進價 ÷ 每張可裁件數，建議選每件成本最低的規格，成本相同時選利用率較高的。要比其他板材，請到「成本／歷史價」切換分類。</p>${body}</div>`;
+ return `<div class="card"><h2>板子利用率與建議（${baseNow.cat}）</h2><p class="muted">每個尺寸分別比較：利用率＝裁出的成品面積 ÷ 整張面積；每件成本＝每張進價 ÷ 每張可裁件數，建議選每件成本最低的規格，成本相同時選利用率較高的。成本分頁選「自動」時，就是照這個結果計價。</p>${body}</div>`;
 }
 function render(){if(current==='cost'){renderCost();return}if(!result)return;sheetViews=[];let {s,rows,pieces,frame}=result,html='';if(current==='frame'){let bars=frame.flatMap(f=>f.bars);html=`<div class="card"><h2>框條用料</h2><div class="stats"><div class="stat">預估新料<strong>${bars.length} 根${frame.some(f=>f.bad.length)?'＋未排項目':''}</strong></div><div class="stat">每根原長<strong>${s.stock} cm</strong></div></div><p class="notice">色塊標示「板邊 → 估計耗料」，並非機器定尺。已包含兩倍框寬、每段額外耗損與每根修頭預留。</p></div>`;for(let f of frame){html+=`<div class="card"><h2>${esc(f.style)} · ${f.bars.length} 根</h2>`;if(f.bad.length)html+=`<p class="error">此框款有 ${f.bad.length} 段超過單根可用長度，這個框款尚未排料，請改用更長原料。</p>`;f.bars.forEach((b,i)=>{html+=`<h3>第 ${i+1} 根 · 餘料約 ${fmt(b.left)} cm</h3><div class="bar">${b.pieces.map(p=>`<span class="piece" style="width:${p.len/mm(s.stock)*100}%;background:${colors[(p.id-1)%6]}">#${p.id} ${fmt(p.base)}</span>`).join('')}</div><p>${b.pieces.map(p=>`#${p.id}：${fmt(p.base)} → ${fmt(p.len)} cm`).join(' ／ ')}</p>`});html+='</div>'}}else{let key=current==='board'?'board':'acrylic',label=key==='board'?'板子':'壓克力',dims=s[key+'Size'].split(',').map(Number),W=Math.round(dims[1]*303),H=Math.round(dims[0]*303),k=+s[key+'Kerf'],rotate=s.rotate==='yes',bad=pieces.filter(p=>!(p.w<=W&&p.h<=H||rotate&&p.h<=W&&p.w<=H));if(bad.length){$('results').innerHTML=`<div class="card error">${label} ${dims.join(' × ')} 台尺放不下：${[...new Set(bad.map(p=>'#'+p.id))].join('、')}。請選更大原料，或檢查旋轉設定。</div>`;return}let sheets=packSheets(pieces,W,H,k,rotate),area=pieces.reduce((a,p)=>a+p.w*p.h,0);html=(key==='board'?boardAdvice(rows,rotate,+s.boardKerf):'')+`<div class="card"><h2>${label}裁切圖</h2><div class="stats"><div class="stat">需要整板<strong>${sheets.length} 張</strong></div><div class="stat">成品面積利用率<strong>${(area/(sheets.length*W*H)*100).toFixed(1)}%</strong></div><div class="stat">整板尺寸<strong style="font-size:20px">${fmt(W)} × ${fmt(H)} cm</strong></div></div><p class="muted">先分條再分片 · 鋸路 ${k} mm · ${rotate?'允許旋轉':'固定方向'} · 色塊編號對應上方尺寸。灰底為餘料與鋸路。</p><details><summary>比較其他整板規格（未比較價格）</summary><table><tr><th>台尺</th><th>預估張數</th><th>利用率</th></tr>${[[3,6],[4,6],[4,8]].map(([a,b])=>{let w=b*303,h=a*303;if(pieces.some(p=>!(p.w<=w&&p.h<=h||rotate&&p.h<=w&&p.w<=h)))return `<tr><td>${a} × ${b}</td><td colspan="2">有尺寸放不下</td></tr>`;let n=packSheets(pieces,w,h,k,rotate).length;return `<tr><td>${a} × ${b}</td><td>${n} 張</td><td>${(area/(n*w*h)*100).toFixed(1)}%</td></tr>`}).join('')}</table></details></div><div class="sheetgrid">`;sheets.forEach((sh,i)=>{html+=`<div class="card sheet"><h3>第 ${i+1} 張 · ${dims.join(' × ')} 台尺</h3><div class="cutbox">${simpleGuide(sh,W,H,k)}</div><p class="muted">橫放示意：先照直線分條，再拿每條轉向裁。</p><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="第 ${i+1} 張板材排列圖">${sh.pieces.map(p=>`<rect x="${p.x}" y="${p.y}" width="${p.w}" height="${p.h}" fill="${colors[(p.id-1)%6]}" stroke="white" stroke-width="2"/><text x="${p.x+p.w/2}" y="${p.y+p.h/2}" text-anchor="middle" dominant-baseline="middle" font-size="${Math.min(34,p.w/8,p.h/3)}" fill="#3b444d">#${p.id} ${fmt(p.w)}×${fmt(p.h)}</text>`).join('')}</svg><details><summary>剩料尺寸</summary><p>可留餘料：${sh.free.length?sh.free.map(f=>fmt(f.w)+' × '+fmt(f.h)).join('、'):'無'} cm</p></details></div>`});html+='</div>'}$('results').innerHTML=html}
 $('add').onclick=()=>{addRow();stale()};$('example').onclick=()=>{$('rows').innerHTML='';[{w:60,h:90,q:2,style:'A款',fw:2},{w:40,h:60,q:3,style:'A款',fw:2},{w:30,h:45,q:1,style:'B款',fw:3}].forEach(addRow);stale()};$('calculate').onclick=calculate;$('print').onclick=()=>window.print();$('entry').addEventListener('input',stale);$('entry').addEventListener('change',stale);document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{current=b.dataset.tab;document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));render()});try{let saved=JSON.parse(localStorage.getItem('yixin-cut-v1'));if(saved?.rows?.length){saved.rows.forEach(addRow);Object.entries(saved.settings||{}).forEach(([id,v])=>{if($(id))$(id).value=v})}else addRow()}catch{addRow()}
