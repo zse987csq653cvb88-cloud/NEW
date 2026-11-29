@@ -107,6 +107,17 @@
     .fit-shapes > button { min-width: 0; text-align: left; overflow-wrap: anywhere; }
     .fit-shapes > button[aria-pressed='true'] { border-color: var(--green); box-shadow: inset 0 0 0 1px var(--green); }
     .fit-shapes [data-preview] { display: block; color: var(--muted); font-size: .79rem; }
+    .fit-ratio { display: flex; align-items: center; flex-wrap: wrap; gap: .25rem .5rem; margin-bottom: .65rem; }
+    .fit-ratio > span { margin: 0; color: var(--green-dark); }
+    .fit-ratio select {
+      min-height: 44px;
+      padding-inline: .55rem;
+      border: 1px solid #bfcac2;
+      border-radius: 8px;
+      background: var(--white);
+      color: var(--ink);
+      font: inherit;
+    }
     .fit-frame { display: flex; align-items: baseline; flex-wrap: wrap; gap: .1rem .5rem; overflow-wrap: anywhere; }
     .fit-frame strong { font-size: 1.13rem; }
     .fit-frame span { color: var(--muted); font-size: .84rem; }
@@ -264,6 +275,9 @@
             <button type="button" data-fit-shape="rectangle" aria-pressed="true">長方形<span class="number" data-preview></span></button>
             <button type="button" data-fit-shape="square" aria-pressed="false">正方形<span class="number" data-preview></span></button>
           </div>
+          <label class="fit-ratio" id="fit-ratio-field"><span>長邊比短邊至少多</span>
+            <select id="fit-ratio"><option value="10" selected>10%</option><option value="15">15%</option><option value="20">20%</option></select>
+          </label>
           <div id="fit-summary" aria-live="polite" aria-atomic="true">
             <div class="fit-frame" id="fit-frame" hidden><strong id="fit-name"></strong><span id="fit-allowance"></span></div>
             <p class="hint" id="fit-status"></p>
@@ -326,7 +340,7 @@
 
         <section id="comparison" class="panel" aria-labelledby="comparison-heading">
           <div class="panel-head"><h2 id="comparison-heading">全框樣比對</h2></div>
-          <p class="hint">列出各款套框後的外徑。點一列即可換框，並查看長、寬補量。</p>
+          <p class="hint">列出各款套框後的外徑，雙紅字排前面。點一列可查看選定形狀的長、寬補量。</p>
           <table aria-labelledby="comparison-heading">
             <thead><tr><th scope="col">框樣</th><th scope="col">外徑寬</th><th scope="col">外徑高</th></tr></thead>
             <tbody id="comparison-body"></tbody>
@@ -408,6 +422,7 @@
     const temporaryFrameId = 'temporary';
     const shapeNames = { rectangle: '長方形', square: '正方形' };
     const shapeButtons = [...document.querySelectorAll('[data-fit-shape]')];
+    const fitRatio = find('fit-ratio');
     let requestedShape = null;
     let manualFrameId = null;
     let copyText = '';
@@ -494,7 +509,7 @@
       return next ? adjustmentTo(result, next.size, next.word) : null;
     }
 
-    function shapeAdjustments(outerWidth, outerHeight, shape) {
+    function shapeAdjustments(outerWidth, outerHeight, shape, rectangleMargin) {
       const width = adjustmentFor(outerWidth);
       const height = adjustmentFor(outerHeight);
       if (!width || !height) return [width, height];
@@ -505,19 +520,19 @@
         return [outerWidth, outerHeight].map((result) => adjustmentTo(result, longer.target, longer.word));
       }
 
-      // Keep the original longer axis longer, using the next distinct chart size when necessary.
-      if (longer.target > shorter.target) return [width, height];
-      const next = nextGoodSize(shorter.target);
+      const minimumLongSide = Number((shorter.target * (100 + rectangleMargin) / 100).toFixed(12));
+      if (longer.target >= minimumLongSide) return [width, height];
+      const next = goodEntries.find(({ size }) => size >= minimumLongSide);
       if (!next) return [null, null];
       const longerResult = widthIsLonger ? outerWidth : outerHeight;
       const longerAdjustment = adjustmentTo(longerResult, next.size, next.word);
       return widthIsLonger ? [longerAdjustment, height] : [width, longerAdjustment];
     }
 
-    function evaluateFrame(frame, width, height, mat, shape) {
+    function evaluateFrame(frame, width, height, mat, shape, rectangleMargin) {
       const outerWidth = outerSize(width, frame.allowance, mat);
       const outerHeight = outerSize(height, frame.allowance, mat);
-      const [widthAdjustment, heightAdjustment] = shapeAdjustments(outerWidth, outerHeight, shape);
+      const [widthAdjustment, heightAdjustment] = shapeAdjustments(outerWidth, outerHeight, shape, rectangleMargin);
       const total = widthAdjustment && heightAdjustment
         ? Number((widthAdjustment.increase + heightAdjustment.increase).toFixed(12)) : Infinity;
       return { frame, outerWidth, outerHeight, widthAdjustment, heightAdjustment, total };
@@ -621,7 +636,7 @@
       }
     }
 
-    function renderFit(fit, complete, shape, recommendation) {
+    function renderFit(fit, complete, shape, recommendation, rectangleMargin) {
       const { frame, outerWidth, outerHeight, widthAdjustment, heightAdjustment, total } = fit;
       const auto = manualFrameId === null;
       const hasFit = auto ? complete : outerWidth !== null || outerHeight !== null;
@@ -638,7 +653,9 @@
       if (frame.allowance === null) {
         status = '輸入自訂框寬後，就會算出需要的補量。';
       } else if (complete && !Number.isFinite(total)) {
-        status = `往大調整時，表內找不到雙紅字${shapeNames[shape]}。`;
+        status = shape === 'rectangle'
+          ? `表內找不到長邊至少多 ${rectangleMargin}% 的雙紅字長方形。`
+          : '往大調整時，表內找不到雙紅字正方形。';
       } else if (total === 0) {
         status = '套框後長、寬都是紅字。';
       } else if (hasFit) {
@@ -695,14 +712,18 @@
 
     function renderComparison(fits, selectedFrameId) {
       const first = fits[0];
-      fits.forEach(({ frame, outerWidth, outerHeight, total }, index) => {
+      const isDoubleGood = ({ outerWidth, outerHeight }) => Boolean(outerWidth?.good && outerHeight?.good);
+      const rows = [...fits].sort((left, right) => Number(isDoubleGood(right)) - Number(isDoubleGood(left)));
+      rows.forEach((fit, index) => {
+        const { frame, outerWidth, outerHeight } = fit;
         const selected = selectedFrameId === frame.id;
         const view = comparisonRows.get(frame.id);
-        const leastAdjustment = index === 0 && Number.isFinite(first.total) && first.total > 0;
+        const doubleGood = isDoubleGood(fit);
+        const leastAdjustment = fit === first && Number.isFinite(first.total) && first.total > 0;
         view.row.classList.toggle('selected', selected);
         view.button.setAttribute('aria-pressed', String(selected));
-        view.recommendation.textContent = leastAdjustment ? '最少補量' : '推薦';
-        view.recommendation.hidden = total !== 0 && !leastAdjustment;
+        view.recommendation.textContent = doubleGood ? '推薦' : '最少補量';
+        view.recommendation.hidden = !doubleGood && !leastAdjustment;
         renderComparisonCell(view.widthCell, outerWidth);
         renderComparisonCell(view.heightCell, outerHeight);
         if (comparisonBody.children[index] !== view.row) comparisonBody.insertBefore(view.row, comparisonBody.children[index]);
@@ -714,8 +735,8 @@
       return result.inRange ? `${size}（${result.word}・${result.good ? '吉' : '凶'}）` : `${size}（${rangeMessage}）`;
     }
 
-    function frameChoices(width, height, mat, complete, manual, shape) {
-      const evaluate = (frame) => evaluateFrame(frame, width, height, mat, shape);
+    function frameChoices(width, height, mat, complete, manual, shape, rectangleMargin) {
+      const evaluate = (frame) => evaluateFrame(frame, width, height, mat, shape, rectangleMargin);
       const presetFits = frames.map(evaluate);
       let recommendation;
       if (complete) {
@@ -743,8 +764,9 @@
       const manual = manualFrame();
       if (!manual) manualFrameId = null;
       const shape = requestedShape ?? (complete && width.value === height.value ? 'square' : 'rectangle');
+      const rectangleMargin = Number(fitRatio.value);
       const choices = Object.fromEntries(Object.keys(shapeNames).map((option) => [
-        option, frameChoices(width.value, height.value, mat.value, complete, manual, option)
+        option, frameChoices(width.value, height.value, mat.value, complete, manual, option, rectangleMargin)
       ]));
       const { fit, presetFits, recommendation } = choices[shape];
       const { frame, outerWidth, outerHeight } = fit;
@@ -752,8 +774,9 @@
         button.setAttribute('aria-pressed', String(button.dataset.frame === frame.id));
       }
       useCustom.setAttribute('aria-pressed', String(frame.id === temporaryFrameId));
+      find('fit-ratio-field').hidden = shape !== 'rectangle';
       renderShapeChoices(choices, shape, complete && manual?.allowance !== null);
-      renderFit(fit, complete, shape, recommendation);
+      renderFit(fit, complete, shape, recommendation, rectangleMargin);
       renderResult(find('width-result'), outerWidth);
       renderResult(find('height-result'), outerHeight);
       find('double-good').hidden = !(outerWidth?.good && outerHeight?.good);
@@ -807,6 +830,7 @@
     }
 
     [widthInput, heightInput, matInput].forEach((input) => input.addEventListener('input', renderCalculation));
+    fitRatio.addEventListener('change', renderCalculation);
     for (const button of shapeButtons) {
       button.addEventListener('click', () => {
         requestedShape = button.dataset.fitShape;
