@@ -99,6 +99,20 @@
     .hint { margin-top: .3rem; }
     .status:not(:empty) { margin-top: .45rem; }
     .error { color: var(--red); }
+    .fit-panel { margin-top: .9rem; padding: .8rem; border: 1px solid #b7cdbd; border-radius: 12px; background: var(--soft-green); }
+    .fit-panel .panel-head { margin-bottom: .45rem; }
+    .fit-mode { color: var(--green); font-size: .82rem; font-weight: 700; }
+    #fit-heading { scroll-margin-top: .75rem; }
+    .fit-frame { display: flex; align-items: baseline; flex-wrap: wrap; gap: .1rem .5rem; overflow-wrap: anywhere; }
+    .fit-frame strong { font-size: 1.13rem; }
+    .fit-frame span { color: var(--muted); font-size: .84rem; }
+    .fit-sides { margin-top: .65rem; }
+    .fit-side { min-width: 0; padding: .55rem; border: 1px solid var(--line); border-radius: 9px; background: var(--white); }
+    .fit-side h3 { font-size: .875rem; color: var(--muted); }
+    .fit-amount { margin-block: .12rem; font-size: clamp(1.05rem, 4.5vw, 1.45rem); color: var(--green-dark); overflow-wrap: anywhere; }
+    .fit-side .hint { margin-top: .15rem; overflow-wrap: anywhere; }
+    .fit-target { margin-top: .32rem; font-size: .875rem; overflow-wrap: anywhere; }
+    #fit-auto { margin-top: .55rem; }
     .frame-section { margin-top: 1.15rem; }
     .frame-section .hint { margin-bottom: .65rem; }
     .frame-button {
@@ -128,7 +142,6 @@
     .custom-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .4rem; }
     .custom-row button:first-child { text-align: left; }
     .results-panel { border-top: 3px solid var(--green); }
-    #results-heading { scroll-margin-top: .75rem; }
     .flag, .badge, .recommendation {
       display: inline-block;
       width: fit-content;
@@ -150,9 +163,6 @@
     .result-word { font-size: 1.1rem; font-weight: 750; }
     .good-word { color: #a7191d; }
     .result-note:not(:empty) { margin-top: .45rem; overflow-wrap: anywhere; }
-    .rescue { margin-top: .85rem; padding: .75rem .85rem; border: 1px solid #e7d7c4; border-radius: 10px; background: #fcf6ed; }
-    .rescue ul { margin: .25rem 0 0; padding-left: 1.25rem; font-size: .9rem; }
-    .rescue li + li { margin-top: .3rem; }
     .result-actions { margin-top: .9rem; }
     .primary { border-color: var(--green-dark); background: var(--green-dark); color: var(--white); }
     @media (hover: hover) { button.primary:not(:disabled):hover { background: var(--green); } }
@@ -234,11 +244,27 @@
         </div>
         <div class="dim-fields">
           <label><span>寬（cm）</span><input id="width" type="number" inputmode="decimal" min="0" step="any" placeholder="例如 30.5" aria-describedby="dimension-status"></label>
-          <label><span>高（cm）</span><input id="height" type="number" inputmode="decimal" min="0" step="any" placeholder="例如 40" aria-describedby="dimension-status"></label>
+          <label><span>長／高（cm）</span><input id="height" type="number" inputmode="decimal" min="0" step="any" placeholder="例如 40" aria-describedby="dimension-status"></label>
         </div>
         <label class="mat-field"><span>額外卡紙／留白（單邊 cm）</span><input id="mat" type="number" inputmode="decimal" min="0" step="any" placeholder="0" aria-describedby="mat-hint dimension-status"></label>
         <p class="hint" id="mat-hint">寬、高各加兩側卡紙。沒有卡紙可留空。</p>
         <p class="status error" id="dimension-status" aria-live="polite"></p>
+
+        <section class="fit-panel" aria-labelledby="fit-heading">
+          <div class="panel-head">
+            <h2 id="fit-heading" tabindex="-1">智慧配框與補量</h2>
+            <span class="fit-mode" id="fit-mode"></span>
+          </div>
+          <div id="fit-summary" aria-live="polite" aria-atomic="true">
+            <div class="fit-frame" id="fit-frame" hidden><strong id="fit-name"></strong><span id="fit-allowance"></span></div>
+            <p class="hint" id="fit-status"></p>
+            <div class="dim-fields fit-sides" id="fit-sides" hidden>
+              <article class="fit-side" id="fit-width"><h3>寬度再加</h3><p class="fit-amount number" data-amount></p><p class="hint" data-per-side></p><p class="fit-target" data-target></p></article>
+              <article class="fit-side" id="fit-height"><h3>長度再加</h3><p class="fit-amount number" data-amount></p><p class="hint" data-per-side></p><p class="fit-target" data-target></p></article>
+            </div>
+          </div>
+          <button id="fit-auto" type="button" hidden>回到自動推薦</button>
+        </section>
 
         <section class="frame-section" aria-labelledby="frame-heading">
           <h2 id="frame-heading">常用框樣</h2>
@@ -263,7 +289,7 @@
       <div class="output-column">
         <section class="panel results-panel" aria-labelledby="results-heading">
           <div class="panel-head">
-            <h2 id="results-heading" tabindex="-1">外徑與吉祥字</h2>
+            <h2 id="results-heading">目前外徑與吉祥字</h2>
             <span id="double-good" class="flag" hidden>★ 雙紅字大吉</span>
           </div>
           <div class="results" id="results" aria-live="polite" aria-atomic="true">
@@ -280,11 +306,7 @@
               <p class="result-note" data-note></p>
             </article>
           </div>
-          <p class="hint">外徑以四捨五入查表，範圍 1～259 cm。</p>
-          <aside class="rescue" id="rescue" aria-labelledby="rescue-heading" aria-live="polite" hidden>
-            <h3 id="rescue-heading">自動救黑字</h3>
-            <ul id="rescue-list"></ul>
-          </aside>
+          <p class="hint">目前外徑含框與已填的卡紙。四捨五入查表，範圍 1～259 cm。</p>
           <div class="actions result-actions">
             <button class="primary" id="copy" type="button" disabled>一鍵複製規格</button>
             <a class="button-link" href="#comparison">比對 6 款框樣 ↓</a>
@@ -295,7 +317,7 @@
 
         <section id="comparison" class="panel" aria-labelledby="comparison-heading">
           <div class="panel-head"><h2 id="comparison-heading">全框樣比對</h2></div>
-          <p class="hint">套用目前的畫心尺寸與卡紙，點一列即可換框。</p>
+          <p class="hint">列出各款套框後的外徑。點一列即可換框，並查看長、寬補量。</p>
           <table aria-labelledby="comparison-heading">
             <thead><tr><th scope="col">框樣</th><th scope="col">外徑寬</th><th scope="col">外徑高</th></tr></thead>
             <tbody id="comparison-body"></tbody>
@@ -368,13 +390,14 @@
     const comparisonBody = find('comparison-body');
     const storageKey = 'frame-calculator.luban-ruler.custom-frames';
     const rulerEntries = Object.entries(rulerWords).map(([size, word]) => ({ size: Number(size), word, good: goodWords.has(word) }));
+    const goodEntries = rulerEntries.filter(({ good }) => good);
     const firstSize = rulerEntries[0].size;
     const lastSize = rulerEntries.at(-1).size;
     const decimal = new Intl.NumberFormat('zh-TW', { useGrouping: false, maximumFractionDigits: 12 });
-    const withDecimal = new Intl.NumberFormat('zh-TW', { useGrouping: false, minimumFractionDigits: 1, maximumFractionDigits: 12 });
+    const withDecimal = new Intl.NumberFormat('zh-TW', { useGrouping: false, minimumFractionDigits: 1, maximumFractionDigits: 13 });
     const rangeMessage = '超出範圍（1～259 cm）';
     const temporaryFrameId = 'temporary';
-    let selectedFrameId = frames[0].id;
+    let manualFrameId = null;
     let copyText = '';
     let copyRequest = 0;
     let customFrames = storedFrames() ?? [];
@@ -398,7 +421,6 @@
 
     function saveFrames(nextFrames, message) {
       customFrames = nextFrames;
-      if (!selectedFrame()) selectedFrameId = frames[0].id;
       try {
         localStorage.setItem(storageKey, JSON.stringify(nextFrames));
         showCustomStatus(message);
@@ -428,11 +450,11 @@
       return { value: blank ? emptyValue : invalid ? null : value, invalid };
     }
 
-    function selectedFrame() {
-      if (selectedFrameId === temporaryFrameId) {
+    function manualFrame() {
+      if (manualFrameId === temporaryFrameId) {
         return { id: temporaryFrameId, name: '自訂框寬', allowance: readNumber(customWidthInput, true).value };
       }
-      return frames.find(({ id }) => id === selectedFrameId) ?? customFrames.find(({ id }) => id === selectedFrameId);
+      return frames.find(({ id }) => id === manualFrameId) ?? customFrames.find(({ id }) => id === manualFrameId);
     }
 
     function outerSize(inner, allowance, mat) {
@@ -446,17 +468,41 @@
     }
 
     function nextGoodSize(result) {
-      return rulerEntries.find(({ size, good }) => good && size > result.rounded);
+      return goodEntries.find(({ size }) => size > result.exact);
     }
 
-    function chooseFrame(id, showResult = false) {
-      selectedFrameId = id;
+    function adjustmentFor(result) {
+      if (!result) return null;
+      if (result.good) return { increase: 0, target: result.exact, word: result.word };
+      const next = nextGoodSize(result);
+      if (!next) return null;
+      return { increase: Number((next.size - result.exact).toFixed(12)), target: next.size, word: next.word };
+    }
+
+    function evaluateFrame(frame, width, height, mat) {
+      const outerWidth = outerSize(width, frame.allowance, mat);
+      const outerHeight = outerSize(height, frame.allowance, mat);
+      const widthAdjustment = adjustmentFor(outerWidth);
+      const heightAdjustment = adjustmentFor(outerHeight);
+      const total = widthAdjustment && heightAdjustment
+        ? Number((widthAdjustment.increase + heightAdjustment.increase).toFixed(12)) : Infinity;
+      return { frame, outerWidth, outerHeight, widthAdjustment, heightAdjustment, total };
+    }
+
+    function compareFits(left, right) {
+      if (left.total !== right.total) return left.total - right.total;
+      return left.frame.allowance - right.frame.allowance;
+    }
+
+    function chooseFrame(id, revealFit = false) {
+      manualFrameId = id;
       renderCalculation();
-      if (showResult) {
-        const heading = find('results-heading');
-        heading.focus({ preventScroll: true });
-        heading.scrollIntoView({ block: 'start' });
-      }
+      if (!revealFit) return;
+      const heading = find('fit-heading');
+      const bounds = heading.closest('section').getBoundingClientRect();
+      if (bounds.top >= 0 && bounds.bottom <= window.innerHeight) return;
+      heading.focus({ preventScroll: true });
+      heading.scrollIntoView({ block: 'start' });
     }
 
     function presetLabel(frame) {
@@ -470,7 +516,7 @@
         const select = newElement('button', '', `${frame.name}　${presetLabel(frame)}`);
         select.type = 'button';
         select.dataset.frame = frame.id;
-        select.addEventListener('click', () => chooseFrame(frame.id));
+        select.addEventListener('click', () => chooseFrame(frame.id, true));
         const remove = newElement('button', '', '刪除');
         remove.type = 'button';
         remove.setAttribute('aria-label', `刪除自訂框樣 ${frame.name}`);
@@ -507,21 +553,52 @@
       }
     }
 
-    function renderRescue(width, height) {
-      const items = [];
-      for (const [label, result] of [['寬', width], ['高', height]]) {
-        if (!result?.inRange || result.good) continue;
-        const target = nextGoodSize(result);
-        if (!target) {
-          items.push(newElement('li', '', `${label}：表內沒有更大的紅字尺寸。`));
-          continue;
-        }
-        const increase = Number((target.size - result.exact).toFixed(12));
-        const halfIncrease = increase / 2;
-        items.push(newElement('li', '', `${label}：往大調整 +${withDecimal.format(increase)} cm → 達 ${target.size} cm（${target.word}），等於單邊加襯紙 ${withDecimal.format(halfIncrease)} cm。`));
+    function renderAdjustment(card, result, adjustment, edges) {
+      const amount = card.querySelector('[data-amount]');
+      const perSide = card.querySelector('[data-per-side]');
+      const target = card.querySelector('[data-target]');
+      amount.textContent = adjustment ? `+${withDecimal.format(adjustment.increase)} cm` : '—';
+      perSide.textContent = '';
+      target.replaceChildren();
+      if (!result) {
+        perSide.textContent = '等待尺寸';
+      } else if (!adjustment) {
+        perSide.textContent = '超出範圍，無法往大補';
+        target.textContent = `目前 ${decimal.format(result.exact)} cm`;
+      } else {
+        const { increase, target: size, word } = adjustment;
+        perSide.textContent = increase ? `${edges} ${withDecimal.format(increase / 2)} cm` : '已是紅字，免補';
+        const sizeText = increase ? `${decimal.format(result.exact)} → ${decimal.format(size)}` : decimal.format(size);
+        target.append(`${sizeText} cm・`, newElement('strong', 'good-word', word));
       }
-      find('rescue-list').replaceChildren(...items);
-      find('rescue').hidden = items.length === 0;
+    }
+
+    function renderFit(fit, complete, recommendation) {
+      const { frame, outerWidth, outerHeight, widthAdjustment, heightAdjustment, total } = fit;
+      const auto = manualFrameId === null;
+      const hasFit = auto ? complete : outerWidth !== null || outerHeight !== null;
+      const autoButton = find('fit-auto');
+      find('fit-mode').textContent = auto ? '自動推薦' : '手動選框';
+      autoButton.hidden = auto;
+      autoButton.textContent = recommendation ? `回到自動推薦（${recommendation.frame.name}）` : '回到自動推薦';
+      find('fit-frame').hidden = auto && !hasFit;
+      find('fit-sides').hidden = !hasFit;
+      find('fit-name').textContent = frame.name;
+      find('fit-allowance').textContent = frame.allowance === null ? '' : `框樣雙邊 ${presetLabel(frame)}`;
+
+      let status = '輸入寬、長，就會推薦框樣並算出各自的補量。';
+      if (complete && auto && !recommendation) {
+        status = '目前框樣無法在查表範圍內把長、寬都調到紅字。';
+      } else if (total === 0) {
+        status = '套框後長、寬都是紅字。';
+      } else if (hasFit) {
+        status = '補量從套框後的外徑往上加，左右與上下可分開補。';
+      } else if (frame.allowance === null) {
+        status = '輸入自訂框寬後，就會算出需要的補量。';
+      }
+      find('fit-status').textContent = status;
+      renderAdjustment(find('fit-width'), outerWidth, widthAdjustment, '左右各補');
+      renderAdjustment(find('fit-height'), outerHeight, heightAdjustment, '上下各補');
     }
 
     const comparisonRows = new Map();
@@ -532,7 +609,7 @@
         card.type = 'button';
         card.dataset.frame = frame.id;
         card.append(newElement('span', '', frame.name), newElement('span', 'number', presetLabel(frame)));
-        card.addEventListener('click', () => chooseFrame(frame.id));
+        card.addEventListener('click', () => chooseFrame(frame.id, true));
         find('frame-grid').append(card);
 
         const row = document.createElement('tr');
@@ -568,23 +645,19 @@
       cell.replaceChildren(size, verdict);
     }
 
-    function renderComparison(width, height, mat) {
-      const order = frames.map((frame) => {
-        const outerWidth = outerSize(width, frame.allowance, mat);
-        const outerHeight = outerSize(height, frame.allowance, mat);
-        const recommended = Boolean(outerWidth?.good && outerHeight?.good);
+    function renderComparison(fits, selectedFrameId) {
+      const first = fits[0];
+      fits.forEach(({ frame, outerWidth, outerHeight, total }, index) => {
         const selected = selectedFrameId === frame.id;
         const view = comparisonRows.get(frame.id);
+        const leastAdjustment = index === 0 && Number.isFinite(first.total) && first.total > 0;
         view.row.classList.toggle('selected', selected);
         view.button.setAttribute('aria-pressed', String(selected));
-        view.recommendation.hidden = !recommended;
+        view.recommendation.textContent = leastAdjustment ? '最少補量' : '推薦';
+        view.recommendation.hidden = total !== 0 && !leastAdjustment;
         renderComparisonCell(view.widthCell, outerWidth);
         renderComparisonCell(view.heightCell, outerHeight);
-        return { row: view.row, recommended };
-      });
-      order.sort((left, right) => Number(right.recommended) - Number(left.recommended));
-      order.forEach(({ row }, index) => {
-        if (comparisonBody.children[index] !== row) comparisonBody.insertBefore(row, comparisonBody.children[index]);
+        if (comparisonBody.children[index] !== view.row) comparisonBody.insertBefore(view.row, comparisonBody.children[index]);
       });
     }
 
@@ -605,18 +678,28 @@
       if (mat.invalid) errors.push('單邊卡紙請輸入 0 或正數。');
       find('dimension-status').textContent = errors.join(' ');
 
-      const frame = selectedFrame();
+      const complete = width.value !== null && height.value !== null && mat.value !== null;
+      const evaluate = (frame) => evaluateFrame(frame, width.value, height.value, mat.value);
+      const presetFits = frames.map(evaluate);
+      const manual = manualFrame();
+      if (!manual) manualFrameId = null;
+      let recommendation;
+      if (complete) {
+        presetFits.sort(compareFits);
+        const candidates = [...presetFits, ...customFrames.map(evaluate)].sort(compareFits);
+        if (Number.isFinite(candidates[0].total)) recommendation = candidates[0];
+      }
+      const fit = manual ? evaluate(manual) : recommendation ?? presetFits[0];
+      const { frame, outerWidth, outerHeight } = fit;
       for (const button of document.querySelectorAll('[data-frame]')) {
         button.setAttribute('aria-pressed', String(button.dataset.frame === frame.id));
       }
       useCustom.setAttribute('aria-pressed', String(frame.id === temporaryFrameId));
-      const outerWidth = outerSize(width.value, frame.allowance, mat.value);
-      const outerHeight = outerSize(height.value, frame.allowance, mat.value);
+      renderFit(fit, complete, recommendation);
       renderResult(find('width-result'), outerWidth);
       renderResult(find('height-result'), outerHeight);
       find('double-good').hidden = !(outerWidth?.good && outerHeight?.good);
-      renderRescue(outerWidth, outerHeight);
-      renderComparison(width.value, height.value, mat.value);
+      renderComparison(presetFits, frame.id);
 
       copyButton.disabled = !(outerWidth && outerHeight);
       copyText = '';
@@ -666,13 +749,17 @@
     }
 
     [widthInput, heightInput, matInput].forEach((input) => input.addEventListener('input', renderCalculation));
+    find('fit-auto').addEventListener('click', () => {
+      chooseFrame(null);
+      find('fit-heading').focus({ preventScroll: true });
+    });
     find('swap').addEventListener('click', () => {
       [widthInput.value, heightInput.value] = [heightInput.value, widthInput.value];
       renderCalculation();
     });
     find('clear').addEventListener('click', () => {
       for (const input of [widthInput, heightInput]) input.value = '';
-      renderCalculation();
+      chooseFrame(null);
       widthInput.focus();
     });
     customWidthInput.addEventListener('input', () => {
@@ -688,7 +775,7 @@
         return;
       }
       showCustomStatus('已套用自訂框寬。');
-      chooseFrame(temporaryFrameId);
+      chooseFrame(temporaryFrameId, true);
     });
     find('save-custom').addEventListener('click', () => {
       const name = customNameInput.value.trim();
@@ -699,14 +786,13 @@
         return;
       }
       const id = `custom-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-      selectedFrameId = id;
+      manualFrameId = id;
       saveFrames([...(storedFrames() ?? customFrames), { id, name, allowance }], `已新增並套用「${name}」。`);
       customNameInput.value = '';
     });
     window.addEventListener('storage', (event) => {
       if (event.key !== storageKey && event.key !== null) return;
       customFrames = storedFrames() ?? [];
-      if (!selectedFrame()) selectedFrameId = frames[0].id;
       renderCustomFrames();
       renderCalculation();
     });
