@@ -103,6 +103,10 @@
     .fit-panel .panel-head { margin-bottom: .45rem; }
     .fit-mode { color: var(--green); font-size: .82rem; font-weight: 700; }
     #fit-heading { scroll-margin-top: .75rem; }
+    .fit-shapes { margin: .35rem 0 .65rem; }
+    .fit-shapes > button { min-width: 0; text-align: left; overflow-wrap: anywhere; }
+    .fit-shapes > button[aria-pressed='true'] { border-color: var(--green); box-shadow: inset 0 0 0 1px var(--green); }
+    .fit-shapes [data-preview] { display: block; color: var(--muted); font-size: .79rem; }
     .fit-frame { display: flex; align-items: baseline; flex-wrap: wrap; gap: .1rem .5rem; overflow-wrap: anywhere; }
     .fit-frame strong { font-size: 1.13rem; }
     .fit-frame span { color: var(--muted); font-size: .84rem; }
@@ -255,6 +259,11 @@
             <h2 id="fit-heading" tabindex="-1">智慧配框與補量</h2>
             <span class="fit-mode" id="fit-mode"></span>
           </div>
+          <p class="hint" id="fit-shapes-label">預計外徑（寬 × 長）</p>
+          <div class="dim-fields fit-shapes" role="group" aria-labelledby="fit-shapes-label">
+            <button type="button" data-fit-shape="rectangle" aria-pressed="true">長方形<span class="number" data-preview></span></button>
+            <button type="button" data-fit-shape="square" aria-pressed="false">正方形<span class="number" data-preview></span></button>
+          </div>
           <div id="fit-summary" aria-live="polite" aria-atomic="true">
             <div class="fit-frame" id="fit-frame" hidden><strong id="fit-name"></strong><span id="fit-allowance"></span></div>
             <p class="hint" id="fit-status"></p>
@@ -397,6 +406,9 @@
     const withDecimal = new Intl.NumberFormat('zh-TW', { useGrouping: false, minimumFractionDigits: 1, maximumFractionDigits: 13 });
     const rangeMessage = '超出範圍（1～259 cm）';
     const temporaryFrameId = 'temporary';
+    const shapeNames = { rectangle: '長方形', square: '正方形' };
+    const shapeButtons = [...document.querySelectorAll('[data-fit-shape]')];
+    let requestedShape = null;
     let manualFrameId = null;
     let copyText = '';
     let copyRequest = 0;
@@ -467,23 +479,45 @@
       return { exact, rounded, word, good: goodWords.has(word), inRange: true };
     }
 
-    function nextGoodSize(result) {
-      return goodEntries.find(({ size }) => size > result.exact);
+    function nextGoodSize(exact) {
+      return goodEntries.find(({ size }) => size > exact);
+    }
+
+    function adjustmentTo(result, target, word) {
+      return { increase: Number((target - result.exact).toFixed(12)), target, word };
     }
 
     function adjustmentFor(result) {
       if (!result) return null;
-      if (result.good) return { increase: 0, target: result.exact, word: result.word };
-      const next = nextGoodSize(result);
-      if (!next) return null;
-      return { increase: Number((next.size - result.exact).toFixed(12)), target: next.size, word: next.word };
+      if (result.good) return adjustmentTo(result, result.exact, result.word);
+      const next = nextGoodSize(result.exact);
+      return next ? adjustmentTo(result, next.size, next.word) : null;
     }
 
-    function evaluateFrame(frame, width, height, mat) {
+    function shapeAdjustments(outerWidth, outerHeight, shape) {
+      const width = adjustmentFor(outerWidth);
+      const height = adjustmentFor(outerHeight);
+      if (!width || !height) return [width, height];
+
+      const widthIsLonger = outerWidth.exact > outerHeight.exact;
+      const [shorter, longer] = widthIsLonger ? [height, width] : [width, height];
+      if (shape === 'square') {
+        return [outerWidth, outerHeight].map((result) => adjustmentTo(result, longer.target, longer.word));
+      }
+
+      // Keep the original longer axis longer, using the next distinct chart size when necessary.
+      if (longer.target > shorter.target) return [width, height];
+      const next = nextGoodSize(shorter.target);
+      if (!next) return [null, null];
+      const longerResult = widthIsLonger ? outerWidth : outerHeight;
+      const longerAdjustment = adjustmentTo(longerResult, next.size, next.word);
+      return widthIsLonger ? [longerAdjustment, height] : [width, longerAdjustment];
+    }
+
+    function evaluateFrame(frame, width, height, mat, shape) {
       const outerWidth = outerSize(width, frame.allowance, mat);
       const outerHeight = outerSize(height, frame.allowance, mat);
-      const widthAdjustment = adjustmentFor(outerWidth);
-      const heightAdjustment = adjustmentFor(outerHeight);
+      const [widthAdjustment, heightAdjustment] = shapeAdjustments(outerWidth, outerHeight, shape);
       const total = widthAdjustment && heightAdjustment
         ? Number((widthAdjustment.increase + heightAdjustment.increase).toFixed(12)) : Infinity;
       return { frame, outerWidth, outerHeight, widthAdjustment, heightAdjustment, total };
@@ -563,7 +597,7 @@
       if (!result) {
         perSide.textContent = '等待尺寸';
       } else if (!adjustment) {
-        perSide.textContent = '超出範圍，無法往大補';
+        perSide.textContent = result.exact > lastSize ? '超出範圍，無法往大補' : '表內無適合的紅字尺寸';
         target.textContent = `目前 ${decimal.format(result.exact)} cm`;
       } else {
         const { increase, target: size, word } = adjustment;
@@ -573,7 +607,21 @@
       }
     }
 
-    function renderFit(fit, complete, recommendation) {
+    function renderShapeChoices(choices, activeShape, complete) {
+      for (const button of shapeButtons) {
+        const shape = button.dataset.fitShape;
+        const { widthAdjustment, heightAdjustment, total } = choices[shape].fit;
+        button.setAttribute('aria-pressed', String(shape === activeShape));
+        const preview = button.querySelector('[data-preview]');
+        if (Number.isFinite(total)) {
+          preview.textContent = `${decimal.format(widthAdjustment.target)} × ${decimal.format(heightAdjustment.target)} cm`;
+        } else {
+          preview.textContent = complete ? '表內無雙紅字組合' : '—';
+        }
+      }
+    }
+
+    function renderFit(fit, complete, shape, recommendation) {
       const { frame, outerWidth, outerHeight, widthAdjustment, heightAdjustment, total } = fit;
       const auto = manualFrameId === null;
       const hasFit = auto ? complete : outerWidth !== null || outerHeight !== null;
@@ -587,14 +635,14 @@
       find('fit-allowance').textContent = frame.allowance === null ? '' : `框樣雙邊 ${presetLabel(frame)}`;
 
       let status = '輸入寬、長，就會推薦框樣並算出各自的補量。';
-      if (complete && auto && !recommendation) {
-        status = '目前框樣無法在查表範圍內把長、寬都調到紅字。';
+      if (frame.allowance === null) {
+        status = '輸入自訂框寬後，就會算出需要的補量。';
+      } else if (complete && !Number.isFinite(total)) {
+        status = `往大調整時，表內找不到雙紅字${shapeNames[shape]}。`;
       } else if (total === 0) {
         status = '套框後長、寬都是紅字。';
       } else if (hasFit) {
         status = '補量從套框後的外徑往上加，左右與上下可分開補。';
-      } else if (frame.allowance === null) {
-        status = '輸入自訂框寬後，就會算出需要的補量。';
       }
       find('fit-status').textContent = status;
       renderAdjustment(find('fit-width'), outerWidth, widthAdjustment, '左右各補');
@@ -666,6 +714,19 @@
       return result.inRange ? `${size}（${result.word}・${result.good ? '吉' : '凶'}）` : `${size}（${rangeMessage}）`;
     }
 
+    function frameChoices(width, height, mat, complete, manual, shape) {
+      const evaluate = (frame) => evaluateFrame(frame, width, height, mat, shape);
+      const presetFits = frames.map(evaluate);
+      let recommendation;
+      if (complete) {
+        presetFits.sort(compareFits);
+        const candidates = [...presetFits, ...customFrames.map(evaluate)].sort(compareFits);
+        if (Number.isFinite(candidates[0].total)) recommendation = candidates[0];
+      }
+      const fit = manual ? evaluate(manual) : recommendation ?? presetFits[0];
+      return { fit, presetFits, recommendation };
+    }
+
     function renderCalculation() {
       copyRequest += 1;
       find('copy-status').textContent = '';
@@ -679,23 +740,20 @@
       find('dimension-status').textContent = errors.join(' ');
 
       const complete = width.value !== null && height.value !== null && mat.value !== null;
-      const evaluate = (frame) => evaluateFrame(frame, width.value, height.value, mat.value);
-      const presetFits = frames.map(evaluate);
       const manual = manualFrame();
       if (!manual) manualFrameId = null;
-      let recommendation;
-      if (complete) {
-        presetFits.sort(compareFits);
-        const candidates = [...presetFits, ...customFrames.map(evaluate)].sort(compareFits);
-        if (Number.isFinite(candidates[0].total)) recommendation = candidates[0];
-      }
-      const fit = manual ? evaluate(manual) : recommendation ?? presetFits[0];
+      const shape = requestedShape ?? (complete && width.value === height.value ? 'square' : 'rectangle');
+      const choices = Object.fromEntries(Object.keys(shapeNames).map((option) => [
+        option, frameChoices(width.value, height.value, mat.value, complete, manual, option)
+      ]));
+      const { fit, presetFits, recommendation } = choices[shape];
       const { frame, outerWidth, outerHeight } = fit;
       for (const button of document.querySelectorAll('[data-frame]')) {
         button.setAttribute('aria-pressed', String(button.dataset.frame === frame.id));
       }
       useCustom.setAttribute('aria-pressed', String(frame.id === temporaryFrameId));
-      renderFit(fit, complete, recommendation);
+      renderShapeChoices(choices, shape, complete && manual?.allowance !== null);
+      renderFit(fit, complete, shape, recommendation);
       renderResult(find('width-result'), outerWidth);
       renderResult(find('height-result'), outerHeight);
       find('double-good').hidden = !(outerWidth?.good && outerHeight?.good);
@@ -749,6 +807,12 @@
     }
 
     [widthInput, heightInput, matInput].forEach((input) => input.addEventListener('input', renderCalculation));
+    for (const button of shapeButtons) {
+      button.addEventListener('click', () => {
+        requestedShape = button.dataset.fitShape;
+        renderCalculation();
+      });
+    }
     find('fit-auto').addEventListener('click', () => {
       chooseFrame(null);
       find('fit-heading').focus({ preventScroll: true });
@@ -759,6 +823,7 @@
     });
     find('clear').addEventListener('click', () => {
       for (const input of [widthInput, heightInput]) input.value = '';
+      requestedShape = null;
       chooseFrame(null);
       widthInput.focus();
     });
