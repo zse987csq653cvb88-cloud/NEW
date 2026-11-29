@@ -1,0 +1,750 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f6f3">
+  <title>裱框專用・魯班尺吉祥字計算機</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #f5f6f3;
+      --white: #fff;
+      --ink: #202b26;
+      --muted: #506059;
+      --line: #dce3dd;
+      --green: #245642;
+      --green-dark: #193e30;
+      --soft-green: #edf4ef;
+      --red: #bc2024;
+      --soft-red: #fff0ef;
+      --black: #303337;
+      --number-font: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+      font: 16px/1.55 system-ui, -apple-system, 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--paper); color: var(--ink); }
+    main { width: min(100%, 72rem); margin-inline: auto; padding: 2.75rem 1.5rem 3.5rem; }
+    h1, h2, h3, p { margin: 0; }
+    h1 { font-size: clamp(1.65rem, 5.6vw, 2.75rem); line-height: 1.18; letter-spacing: -.04em; }
+    h2 { font-size: 1.2rem; line-height: 1.3; }
+    h3 { font-size: 1rem; }
+    input, button, a { -webkit-tap-highlight-color: transparent; }
+    button, input, textarea { font: inherit; }
+    button, .button-link {
+      min-height: 44px;
+      padding: .55rem .8rem;
+      border: 1px solid #cbd6ce;
+      border-radius: 10px;
+      background: var(--white);
+      color: var(--green-dark);
+      font-weight: 650;
+    }
+    button { cursor: pointer; }
+    button:disabled { cursor: default; opacity: .55; }
+    @media (hover: hover) {
+      button:not(:disabled):hover, .button-link:hover { background: var(--soft-green); }
+    }
+    :focus-visible { outline: 3px solid #247752; outline-offset: 2px; }
+    input[type='number'], input[type='text'], input[type='search'], textarea {
+      display: block;
+      width: 100%;
+      min-width: 0;
+      min-height: 48px;
+      padding: .55rem .75rem;
+      border: 1px solid #bfcac2;
+      border-radius: 10px;
+      background: var(--white);
+      color: var(--ink);
+    }
+    input[type='number'], .number { font-family: var(--number-font); font-variant-numeric: tabular-nums; }
+    input[aria-invalid='true'] { border-color: var(--red); }
+    input::placeholder { color: var(--muted); opacity: .8; }
+    label { display: block; min-width: 0; }
+    label > span { display: block; margin-bottom: .25rem; font-size: .875rem; font-weight: 650; }
+    .hero {
+      padding-block: .25rem 1.5rem;
+      border-bottom: 1px solid #cbd6ce;
+      margin-bottom: 1.125rem;
+    }
+    .eyebrow { margin-bottom: .45rem; color: var(--green); font-size: .875rem; font-weight: 750; letter-spacing: .08em; }
+    .tabs {
+      display: inline-grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: .25rem;
+      padding: .25rem;
+      margin-bottom: 1.125rem;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: #e9eee9;
+    }
+    .tabs button { padding-inline: 1rem; border-color: transparent; background: transparent; white-space: nowrap; }
+    .tabs button[aria-selected='true'] { background: var(--green-dark); color: var(--white); }
+    .layout { display: grid; grid-template-columns: minmax(0, .91fr) minmax(0, 1.09fr); align-items: start; gap: 1.125rem; }
+    .output-column { display: grid; gap: 1.125rem; min-width: 0; }
+    .panel {
+      min-width: 0;
+      padding: 1.25rem;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: var(--white);
+      box-shadow: 0 2px 8px #172c1d08;
+    }
+    .panel-head, .actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+    .panel-head { justify-content: space-between; margin-bottom: .9rem; }
+    .dim-fields, .frame-grid, .results, .custom-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
+    .mat-field { margin-top: .8rem; }
+    .hint, .status, .result-note { color: var(--muted); font-size: .875rem; }
+    .hint { margin-top: .3rem; }
+    .status:not(:empty) { margin-top: .45rem; }
+    .error { color: var(--red); }
+    .frame-section { margin-top: 1.15rem; }
+    .frame-section .hint { margin-bottom: .65rem; }
+    .frame-button {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: .12rem .5rem;
+      min-width: 0;
+      min-height: 52px;
+      padding: .45rem .7rem;
+      text-align: left;
+    }
+    .frame-button span:first-child, .custom-row button:first-child { overflow-wrap: anywhere; }
+    .frame-button .number { color: var(--muted); font-size: .84rem; white-space: nowrap; }
+    .frame-button[aria-pressed='true'], .custom-row button[aria-pressed='true'] {
+      border-color: var(--green);
+      background: var(--soft-green);
+      box-shadow: inset 0 0 0 1px var(--green);
+    }
+    details { margin-top: 1rem; border-top: 1px solid var(--line); }
+    summary { min-height: 44px; padding-block: .65rem .25rem; cursor: pointer; color: var(--green-dark); font-weight: 700; }
+    .custom-fields { align-items: end; margin-top: .25rem; }
+    .custom-fields .actions { grid-column: 1 / -1; }
+    .custom-list { display: grid; gap: .4rem; margin: .65rem 0 0; padding: 0; list-style: none; }
+    .custom-list:empty { display: none; }
+    .custom-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .4rem; }
+    .custom-row button:first-child { text-align: left; }
+    .results-panel { border-top: 3px solid var(--green); }
+    #results-heading { scroll-margin-top: .75rem; }
+    .flag, .badge, .recommendation {
+      display: inline-block;
+      width: fit-content;
+      padding: .15rem .5rem;
+      border-radius: 99px;
+      font-size: .82rem;
+      font-weight: 750;
+      white-space: nowrap;
+    }
+    .flag, .recommendation { color: #922020; background: var(--soft-red); }
+    .badge { color: var(--white); background: var(--black); }
+    .badge.good { background: var(--red); }
+    .result-card { min-width: 0; padding: .8rem; border: 1px solid var(--line); border-radius: 12px; background: #f7f9f7; }
+    .result-label { color: var(--muted); font-size: .875rem; font-weight: 700; }
+    .result-size { display: flex; align-items: baseline; flex-wrap: wrap; gap: .08rem .35rem; margin: .25rem 0 .35rem; }
+    .result-size strong { font-size: clamp(1.7rem, 5.4vw, 2.95rem); line-height: 1.12; letter-spacing: -.045em; overflow-wrap: anywhere; }
+    .result-size span { color: var(--muted); font-size: .83rem; }
+    .result-verdict { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem; min-height: 1.7rem; overflow-wrap: anywhere; }
+    .result-word { font-size: 1.1rem; font-weight: 750; }
+    .good-word { color: #a7191d; }
+    .result-note:not(:empty) { margin-top: .45rem; overflow-wrap: anywhere; }
+    .rescue { margin-top: .85rem; padding: .75rem .85rem; border: 1px solid #e7d7c4; border-radius: 10px; background: #fcf6ed; }
+    .rescue ul { margin: .25rem 0 0; padding-left: 1.25rem; font-size: .9rem; }
+    .rescue li + li { margin-top: .3rem; }
+    .result-actions { margin-top: .9rem; }
+    .primary { border-color: var(--green-dark); background: var(--green-dark); color: var(--white); }
+    @media (hover: hover) { button.primary:not(:disabled):hover { background: var(--green); } }
+    .button-link { display: inline-flex; align-items: center; text-decoration: none; }
+    textarea { min-height: 9rem; margin-top: .5rem; resize: vertical; }
+    #comparison { scroll-margin-top: .75rem; }
+    #comparison .panel-head { margin-bottom: .25rem; }
+    table { width: 100%; margin-top: .65rem; border-collapse: collapse; table-layout: fixed; text-align: left; }
+    th, td { padding: .5rem .35rem; border-bottom: 1px solid var(--line); vertical-align: middle; overflow-wrap: anywhere; }
+    thead th { background: #f2f5f2; color: var(--muted); font-size: .85rem; }
+    thead th:first-child { width: 37%; border-radius: 7px 0 0 7px; }
+    thead th:last-child { border-radius: 0 7px 7px 0; }
+    tbody tr:last-child > * { border-bottom: 0; }
+    #comparison tbody tr { cursor: pointer; }
+    #comparison tbody tr.selected { background: var(--soft-green); }
+    @media (hover: hover) { #comparison tbody tr:hover { background: #f2f6f2; } }
+    .row-button {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: center;
+      gap: .15rem;
+      width: 100%;
+      min-width: 0;
+      padding: .15rem .2rem;
+      border-color: transparent;
+      background: transparent;
+      text-align: left;
+    }
+    .row-button > span:first-child { overflow-wrap: anywhere; }
+    .row-button .number { color: var(--muted); font-size: .78rem; }
+    .comparison-size { display: block; font-size: .9rem; }
+    .comparison-verdict { display: flex; align-items: center; flex-wrap: wrap; gap: .22rem; margin-top: .15rem; font-size: .82rem; }
+    .comparison-verdict .badge { padding: .05rem .31rem; font-size: .72rem; }
+    .lookup-controls { display: grid; gap: .65rem; max-width: 27rem; margin-bottom: 1rem; }
+    .check-label { display: flex; align-items: center; gap: .5rem; min-height: 44px; width: fit-content; font-weight: 650; }
+    .check-label input { width: 1.1rem; height: 1.1rem; margin: 0; accent-color: var(--green); }
+    .lookup-results { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr)); gap: .5rem; margin: .65rem 0 0; padding: 0; list-style: none; }
+    .lookup-results li { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .25rem; padding: .5rem .65rem; border: 1px solid var(--line); border-radius: 9px; background: #f7f9f7; }
+    .lookup-results strong { font-size: .95rem; }
+    @media (max-width: 780px) {
+      main { padding-top: 1.25rem; }
+      .layout { grid-template-columns: minmax(0, 1fr); }
+    }
+    @media (max-width: 480px) {
+      main { padding-inline: .75rem; }
+      .hero { padding-bottom: .9rem; margin-bottom: .75rem; }
+      .tabs { display: grid; margin-bottom: .75rem; }
+      .layout, .output-column { gap: .75rem; }
+      .panel { padding: .85rem; border-radius: 13px; }
+      .panel-head { margin-bottom: .65rem; }
+      .result-card { padding: .55rem; }
+      .result-actions > * { flex: 1 1 auto; justify-content: center; text-align: center; }
+      .lookup-results { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      th, td { padding-inline: .22rem; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header class="hero">
+      <p class="eyebrow">裱框專用・文公尺</p>
+      <h1>魯班尺吉祥字計算機</h1>
+    </header>
+
+    <div class="tabs" role="tablist" aria-label="工具模式">
+      <button id="calculate-tab" type="button" role="tab" aria-selected="true" aria-controls="calculate-panel">計算外徑</button>
+      <button id="lookup-tab" type="button" role="tab" aria-selected="false" aria-controls="lookup-panel" tabindex="-1">查表模式</button>
+    </div>
+
+    <div id="calculate-panel" class="layout" role="tabpanel" aria-labelledby="calculate-tab">
+      <section class="panel" aria-labelledby="dimensions-heading">
+        <div class="panel-head">
+          <h2 id="dimensions-heading">畫心／內徑</h2>
+          <div class="actions">
+            <button id="swap" type="button">寬高互換</button>
+            <button id="clear" type="button">清空尺寸</button>
+          </div>
+        </div>
+        <div class="dim-fields">
+          <label><span>寬（cm）</span><input id="width" type="number" inputmode="decimal" min="0" step="any" placeholder="例如 30.5" aria-describedby="dimension-status"></label>
+          <label><span>高（cm）</span><input id="height" type="number" inputmode="decimal" min="0" step="any" placeholder="例如 40" aria-describedby="dimension-status"></label>
+        </div>
+        <label class="mat-field"><span>額外卡紙／留白（單邊 cm）</span><input id="mat" type="number" inputmode="decimal" min="0" step="any" placeholder="0" aria-describedby="mat-hint dimension-status"></label>
+        <p class="hint" id="mat-hint">寬、高各加兩側卡紙。沒有卡紙可留空。</p>
+        <p class="status error" id="dimension-status" aria-live="polite"></p>
+
+        <section class="frame-section" aria-labelledby="frame-heading">
+          <h2 id="frame-heading">常用框樣</h2>
+          <p class="hint">下方加量已含雙邊。</p>
+          <div class="frame-grid" id="frame-grid"></div>
+          <details id="custom-details">
+            <summary>自訂框寬與框樣</summary>
+            <div class="custom-fields">
+              <label><span>自訂框寬（已 ×2，cm）</span><input id="custom-width" type="number" inputmode="decimal" min="0" step="any" placeholder="例如 5.4" aria-describedby="custom-status"></label>
+              <label><span>框樣名稱</span><input id="custom-name" type="text" placeholder="例如 124 銀" maxlength="40" aria-describedby="custom-status"></label>
+              <div class="actions">
+                <button id="use-custom" type="button" aria-pressed="false">套用自訂框寬</button>
+                <button id="save-custom" type="button">新增自訂框樣</button>
+              </div>
+            </div>
+            <ul class="custom-list" id="custom-list" aria-label="已儲存的自訂框樣"></ul>
+            <p class="status" id="custom-status" aria-live="polite"></p>
+          </details>
+        </section>
+      </section>
+
+      <div class="output-column">
+        <section class="panel results-panel" aria-labelledby="results-heading">
+          <div class="panel-head">
+            <h2 id="results-heading" tabindex="-1">外徑與吉祥字</h2>
+            <span id="double-good" class="flag" hidden>★ 雙紅字大吉</span>
+          </div>
+          <div class="results" id="results" aria-live="polite" aria-atomic="true">
+            <article class="result-card" id="width-result">
+              <h3 class="result-label">外徑寬</h3>
+              <div class="result-size"><strong class="number" data-size>—</strong><span>cm</span></div>
+              <div class="result-verdict"><strong class="result-word" data-word></strong><span class="badge" data-badge hidden></span></div>
+              <p class="result-note" data-note></p>
+            </article>
+            <article class="result-card" id="height-result">
+              <h3 class="result-label">外徑高</h3>
+              <div class="result-size"><strong class="number" data-size>—</strong><span>cm</span></div>
+              <div class="result-verdict"><strong class="result-word" data-word></strong><span class="badge" data-badge hidden></span></div>
+              <p class="result-note" data-note></p>
+            </article>
+          </div>
+          <p class="hint">外徑以四捨五入查表，範圍 1～259 cm。</p>
+          <aside class="rescue" id="rescue" aria-labelledby="rescue-heading" aria-live="polite" hidden>
+            <h3 id="rescue-heading">自動救黑字</h3>
+            <ul id="rescue-list"></ul>
+          </aside>
+          <div class="actions result-actions">
+            <button class="primary" id="copy" type="button" disabled>一鍵複製規格</button>
+            <a class="button-link" href="#comparison">比對 6 款框樣 ↓</a>
+          </div>
+          <p class="status" id="copy-status" role="status"></p>
+          <textarea id="copy-fallback" aria-label="可手動複製的規格" readonly hidden></textarea>
+        </section>
+
+        <section id="comparison" class="panel" aria-labelledby="comparison-heading">
+          <div class="panel-head"><h2 id="comparison-heading">全框樣比對</h2></div>
+          <p class="hint">套用目前的畫心尺寸與卡紙，點一列即可換框。</p>
+          <table aria-labelledby="comparison-heading">
+            <thead><tr><th scope="col">框樣</th><th scope="col">外徑寬</th><th scope="col">外徑高</th></tr></thead>
+            <tbody id="comparison-body"></tbody>
+          </table>
+        </section>
+      </div>
+    </div>
+
+    <section id="lookup-panel" class="panel" role="tabpanel" aria-labelledby="lookup-tab" hidden>
+      <div class="panel-head"><h2>反查紅字</h2></div>
+      <div class="lookup-controls">
+        <label><span>搜尋字名</span><input id="lookup-search" type="search" placeholder="例如 進寶"></label>
+        <label class="check-label"><input id="lookup-good-only" type="checkbox" checked>只顯示紅字（吉）</label>
+      </div>
+      <p class="hint" id="lookup-count" role="status"></p>
+      <ul class="lookup-results" id="lookup-results" aria-label="對應公分數"></ul>
+    </section>
+  </main>
+  <script>
+    'use strict';
+
+    const rulerWords = Object.freeze({
+      1:'興旺', 2:'寶庫', 3:'財', 4:'六合', 5:'迎福', 6:'退財', 7:'公事', 8:'病', 9:'牢執', 10:'孤寡',
+      11:'長庫', 12:'劫財', 13:'劫財', 14:'官鬼', 15:'失脫', 16:'失脫', 17:'添丁', 18:'益利', 19:'義', 20:'貴子',
+      21:'大吉', 22:'順科', 23:'橫財', 24:'官', 25:'進益', 26:'富貴', 27:'死別', 28:'退口', 29:'退口', 30:'離鄉',
+      31:'財失', 32:'財失', 33:'災至', 34:'死絕', 35:'害', 36:'病臨', 37:'口舌', 38:'財至', 39:'登科', 40:'本',
+      41:'進寶', 42:'興旺', 43:'財德', 44:'財德', 45:'寶庫', 46:'財', 47:'六合', 48:'迎福', 49:'退財', 50:'公事',
+      51:'病', 52:'牢執', 53:'孤寡', 54:'長庫', 55:'劫財', 56:'離', 57:'官鬼', 58:'失脫', 59:'添丁', 60:'添丁',
+      61:'益利', 62:'義', 63:'貴子', 64:'大吉', 65:'順科', 66:'橫財', 67:'官', 68:'進益', 69:'富貴', 70:'死別',
+      71:'退口', 72:'退口', 73:'離鄉', 74:'財失', 75:'財失', 76:'災至', 77:'死絕', 78:'害', 79:'病臨', 80:'口舌',
+      81:'財至', 82:'登科', 83:'本', 84:'進寶', 85:'興旺', 86:'財德', 87:'寶庫', 88:'寶庫', 89:'六合', 90:'迎福',
+      91:'迎福', 92:'退財', 93:'公事', 94:'病', 95:'牢執', 96:'孤寡', 97:'長庫', 98:'劫財', 99:'離', 100:'官鬼',
+      101:'失脫', 102:'添丁', 103:'添丁', 104:'益利', 105:'貴子', 106:'貴子', 107:'大吉', 108:'順科', 109:'橫財', 110:'官',
+      111:'進益', 112:'富貴', 113:'死別', 114:'退口', 115:'劫', 116:'離鄉', 117:'財失', 118:'災至', 119:'災至', 120:'死絕',
+      121:'病臨', 122:'病臨', 123:'口舌', 124:'財至', 125:'登科', 126:'本', 127:'進寶', 128:'興旺', 129:'財德', 130:'寶庫',
+      131:'財', 132:'六合', 133:'迎福', 134:'迎福', 135:'退財', 136:'公事', 137:'病', 138:'牢執', 139:'孤寡', 140:'長庫',
+      141:'劫財', 142:'離', 143:'官鬼', 144:'失脫', 145:'添丁', 146:'益利', 147:'益利', 148:'貴子', 149:'貴子', 150:'大吉',
+      151:'順科', 152:'橫財', 153:'官', 154:'進益', 155:'富貴', 156:'死別', 157:'退口', 158:'劫', 159:'離鄉', 160:'財失',
+      161:'災至', 162:'災至', 163:'死絕', 164:'病臨', 165:'口舌', 166:'口舌', 167:'財至', 168:'登科', 169:'本', 170:'進寶',
+      171:'興旺', 172:'財德', 173:'寶庫', 174:'財', 175:'六合', 176:'迎福', 177:'退財', 178:'退財', 179:'公事', 180:'牢執',
+      181:'牢執', 182:'孤寡', 183:'長庫', 184:'劫財', 185:'離', 186:'官鬼', 187:'失脫', 188:'添丁', 189:'益利', 190:'義',
+      191:'貴子', 192:'大吉', 193:'順科', 194:'順科', 195:'橫財', 196:'進益', 197:'進益', 198:'富貴', 199:'死別', 200:'退口',
+      201:'劫', 202:'離鄉', 203:'財失', 204:'災至', 205:'死絕', 206:'死絕', 207:'病臨', 208:'口舌', 209:'口舌', 210:'財至',
+      211:'登科', 212:'本', 213:'進寶', 214:'興旺', 215:'財德', 216:'寶庫', 217:'財', 218:'六合', 219:'迎福', 220:'退財',
+      221:'公事', 222:'公事', 223:'牢執', 224:'孤寡', 225:'孤寡', 226:'長庫', 227:'劫財', 228:'離', 229:'官鬼', 230:'失脫',
+      231:'添丁', 232:'益利', 233:'義', 234:'貴子', 235:'大吉', 236:'順科', 237:'順科', 238:'橫財', 239:'進益', 240:'進益',
+      241:'富貴', 242:'死別', 243:'退口', 244:'劫', 245:'離鄉', 246:'財失', 247:'災至', 248:'死絕', 249:'害', 250:'病臨',
+      251:'口舌', 252:'財至', 253:'財至', 254:'登科', 255:'進寶', 256:'進寶', 257:'興旺', 258:'財德', 259:'寶庫'
+    });
+    const goodWords = new Set([
+      '財', '財德', '寶庫', '六合', '迎福', '義', '添丁', '益利', '貴子', '大吉',
+      '官', '順科', '橫財', '進益', '富貴', '本', '財至', '登科', '進寶', '興旺'
+    ]);
+    const frames = [
+      { id: '124', name: '124 系列', allowance: 2.6 },
+      { id: '241', name: '241 系列', allowance: 3.2 },
+      { id: '203', name: '203 系列', allowance: 4.2 },
+      { id: '503', name: '503 系列', allowance: 8.8 },
+      { id: '702', name: '702 咖', allowance: 12.4 },
+      { id: '7032', name: '7032 小金', allowance: 8.0 }
+    ];
+
+    const find = (id) => document.getElementById(id);
+    const [widthInput, heightInput, matInput] = ['width', 'height', 'mat'].map(find);
+    const customWidthInput = find('custom-width');
+    const customNameInput = find('custom-name');
+    const useCustom = find('use-custom');
+    const copyButton = find('copy');
+    const copyFallback = find('copy-fallback');
+    const comparisonBody = find('comparison-body');
+    const storageKey = 'frame-calculator.luban-ruler.custom-frames';
+    const rulerEntries = Object.entries(rulerWords).map(([size, word]) => ({ size: Number(size), word, good: goodWords.has(word) }));
+    const firstSize = rulerEntries[0].size;
+    const lastSize = rulerEntries.at(-1).size;
+    const decimal = new Intl.NumberFormat('zh-TW', { useGrouping: false, maximumFractionDigits: 12 });
+    const withDecimal = new Intl.NumberFormat('zh-TW', { useGrouping: false, minimumFractionDigits: 1, maximumFractionDigits: 12 });
+    const rangeMessage = '超出範圍（1～259 cm）';
+    const temporaryFrameId = 'temporary';
+    let selectedFrameId = frames[0].id;
+    let copyText = '';
+    let copyRequest = 0;
+    let customFrames = storedFrames() ?? [];
+
+    function storedFrames() {
+      try {
+        const list = JSON.parse(localStorage.getItem(storageKey) ?? '[]');
+        if (!Array.isArray(list)) return [];
+        return list.filter((item) => typeof item?.id === 'string' && item.id.startsWith('custom-') &&
+          typeof item.name === 'string' && item.name.trim() && Number.isFinite(item.allowance) && item.allowance >= 0);
+      } catch {
+        return null;
+      }
+    }
+
+    function showCustomStatus(message, isError = false) {
+      const status = find('custom-status');
+      status.textContent = message;
+      status.classList.toggle('error', isError);
+    }
+
+    function saveFrames(nextFrames, message) {
+      customFrames = nextFrames;
+      if (!selectedFrame()) selectedFrameId = frames[0].id;
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(nextFrames));
+        showCustomStatus(message);
+      } catch {
+        showCustomStatus(`${message} 瀏覽器目前無法儲存，變更會保留到離開本頁。`, true);
+      }
+      renderCustomFrames();
+      renderCalculation();
+    }
+
+    function newElement(tag, className = '', text = '') {
+      const element = document.createElement(tag);
+      element.className = className;
+      element.textContent = text;
+      return element;
+    }
+
+    function badge(good) {
+      return newElement('span', good ? 'badge good' : 'badge', good ? '吉' : '凶');
+    }
+
+    function readNumber(input, allowZero = false, emptyValue = null) {
+      const value = input.valueAsNumber;
+      const blank = input.value === '' && !input.validity.badInput;
+      const invalid = !blank && (!Number.isFinite(value) || value < 0 || (!allowZero && value === 0));
+      input.setAttribute('aria-invalid', String(invalid));
+      return { value: blank ? emptyValue : invalid ? null : value, invalid };
+    }
+
+    function selectedFrame() {
+      if (selectedFrameId === temporaryFrameId) {
+        return { id: temporaryFrameId, name: '自訂框寬', allowance: readNumber(customWidthInput, true).value };
+      }
+      return frames.find(({ id }) => id === selectedFrameId) ?? customFrames.find(({ id }) => id === selectedFrameId);
+    }
+
+    function outerSize(inner, allowance, mat) {
+      if (inner === null || allowance === null || mat === null) return null;
+      // Remove floating-point arithmetic noise before rounding or checking the chart bounds.
+      const exact = Number((inner + allowance + 2 * mat).toFixed(12));
+      if (exact < firstSize || exact > lastSize) return { exact, inRange: false };
+      const rounded = Math.round(exact);
+      const word = rulerWords[rounded];
+      return { exact, rounded, word, good: goodWords.has(word), inRange: true };
+    }
+
+    function nextGoodSize(result) {
+      return rulerEntries.find(({ size, good }) => good && size > result.rounded);
+    }
+
+    function chooseFrame(id, showResult = false) {
+      selectedFrameId = id;
+      renderCalculation();
+      if (showResult) {
+        const heading = find('results-heading');
+        heading.focus({ preventScroll: true });
+        heading.scrollIntoView({ block: 'start' });
+      }
+    }
+
+    function presetLabel(frame) {
+      return `+${withDecimal.format(frame.allowance)} cm`;
+    }
+
+    function renderCustomFrames() {
+      const list = find('custom-list');
+      const rows = customFrames.map((frame) => {
+        const row = newElement('li', 'custom-row');
+        const select = newElement('button', '', `${frame.name}　${presetLabel(frame)}`);
+        select.type = 'button';
+        select.dataset.frame = frame.id;
+        select.addEventListener('click', () => chooseFrame(frame.id));
+        const remove = newElement('button', '', '刪除');
+        remove.type = 'button';
+        remove.setAttribute('aria-label', `刪除自訂框樣 ${frame.name}`);
+        remove.addEventListener('click', () => {
+          const next = (storedFrames() ?? customFrames).filter(({ id }) => id !== frame.id);
+          saveFrames(next, `已刪除「${frame.name}」。`);
+          find('save-custom').focus();
+        });
+        row.append(select, remove);
+        return row;
+      });
+      list.replaceChildren(...rows);
+    }
+
+    function renderResult(card, result) {
+      const size = card.querySelector('[data-size]');
+      const word = card.querySelector('[data-word]');
+      const tag = card.querySelector('[data-badge]');
+      const note = card.querySelector('[data-note]');
+      const inRange = result?.inRange === true;
+      size.textContent = result ? decimal.format(inRange ? result.rounded : result.exact) : '—';
+      word.textContent = inRange ? result.word : '';
+      word.classList.toggle('good-word', inRange && result.good);
+      tag.hidden = !inRange;
+      tag.textContent = inRange ? result.good ? '吉' : '凶' : '';
+      tag.classList.toggle('good', inRange && result.good);
+      note.textContent = '';
+      if (result && !inRange) {
+        note.textContent = rangeMessage;
+      } else if (inRange && !Number.isInteger(result.exact)) {
+        const below = rulerWords[Math.floor(result.exact)];
+        const above = rulerWords[Math.ceil(result.exact)];
+        note.textContent = `精確外徑 ${withDecimal.format(result.exact)} cm（介於 ${below} ～ ${above}）`;
+      }
+    }
+
+    function renderRescue(width, height) {
+      const items = [];
+      for (const [label, result] of [['寬', width], ['高', height]]) {
+        if (!result?.inRange || result.good) continue;
+        const target = nextGoodSize(result);
+        if (!target) {
+          items.push(newElement('li', '', `${label}：表內沒有更大的紅字尺寸。`));
+          continue;
+        }
+        const increase = Number((target.size - result.exact).toFixed(12));
+        const halfIncrease = increase / 2;
+        items.push(newElement('li', '', `${label}：往大調整 +${withDecimal.format(increase)} cm → 達 ${target.size} cm（${target.word}），等於單邊加襯紙 ${withDecimal.format(halfIncrease)} cm。`));
+      }
+      find('rescue-list').replaceChildren(...items);
+      find('rescue').hidden = items.length === 0;
+    }
+
+    const comparisonRows = new Map();
+
+    function prepareFrames() {
+      for (const frame of frames) {
+        const card = newElement('button', 'frame-button');
+        card.type = 'button';
+        card.dataset.frame = frame.id;
+        card.append(newElement('span', '', frame.name), newElement('span', 'number', presetLabel(frame)));
+        card.addEventListener('click', () => chooseFrame(frame.id));
+        find('frame-grid').append(card);
+
+        const row = document.createElement('tr');
+        row.addEventListener('click', () => chooseFrame(frame.id, true));
+        const name = document.createElement('th');
+        name.scope = 'row';
+        const button = newElement('button', 'row-button');
+        button.type = 'button';
+        const recommendation = newElement('span', 'recommendation', '推薦');
+        recommendation.hidden = true;
+        button.append(newElement('span', '', frame.name), newElement('span', 'number', presetLabel(frame)), recommendation);
+        name.append(button);
+        const widthCell = document.createElement('td');
+        const heightCell = document.createElement('td');
+        row.append(name, widthCell, heightCell);
+        comparisonBody.append(row);
+        comparisonRows.set(frame.id, { row, button, recommendation, widthCell, heightCell });
+      }
+    }
+
+    function renderComparisonCell(cell, result) {
+      if (!result) {
+        cell.textContent = '—';
+        return;
+      }
+      const size = newElement('span', 'number comparison-size', `${decimal.format(result.exact)} cm`);
+      const verdict = newElement('span', 'comparison-verdict');
+      if (result.inRange) {
+        verdict.append(badge(result.good), newElement('span', result.good ? 'good-word' : '', result.word));
+      } else {
+        verdict.textContent = '超出範圍';
+      }
+      cell.replaceChildren(size, verdict);
+    }
+
+    function renderComparison(width, height, mat) {
+      const order = frames.map((frame) => {
+        const outerWidth = outerSize(width, frame.allowance, mat);
+        const outerHeight = outerSize(height, frame.allowance, mat);
+        const recommended = Boolean(outerWidth?.good && outerHeight?.good);
+        const selected = selectedFrameId === frame.id;
+        const view = comparisonRows.get(frame.id);
+        view.row.classList.toggle('selected', selected);
+        view.button.setAttribute('aria-pressed', String(selected));
+        view.recommendation.hidden = !recommended;
+        renderComparisonCell(view.widthCell, outerWidth);
+        renderComparisonCell(view.heightCell, outerHeight);
+        return { row: view.row, recommended };
+      });
+      order.sort((left, right) => Number(right.recommended) - Number(left.recommended));
+      order.forEach(({ row }, index) => {
+        if (comparisonBody.children[index] !== row) comparisonBody.insertBefore(row, comparisonBody.children[index]);
+      });
+    }
+
+    function describeResult(result) {
+      const size = `${decimal.format(result.exact)} cm`;
+      return result.inRange ? `${size}（${result.word}・${result.good ? '吉' : '凶'}）` : `${size}（${rangeMessage}）`;
+    }
+
+    function renderCalculation() {
+      copyRequest += 1;
+      find('copy-status').textContent = '';
+      copyFallback.hidden = true;
+      const width = readNumber(widthInput);
+      const height = readNumber(heightInput);
+      const mat = readNumber(matInput, true, 0);
+      const errors = [];
+      if (width.invalid || height.invalid) errors.push('寬、高請輸入大於 0 的公分數。');
+      if (mat.invalid) errors.push('單邊卡紙請輸入 0 或正數。');
+      find('dimension-status').textContent = errors.join(' ');
+
+      const frame = selectedFrame();
+      for (const button of document.querySelectorAll('[data-frame]')) {
+        button.setAttribute('aria-pressed', String(button.dataset.frame === frame.id));
+      }
+      useCustom.setAttribute('aria-pressed', String(frame.id === temporaryFrameId));
+      const outerWidth = outerSize(width.value, frame.allowance, mat.value);
+      const outerHeight = outerSize(height.value, frame.allowance, mat.value);
+      renderResult(find('width-result'), outerWidth);
+      renderResult(find('height-result'), outerHeight);
+      find('double-good').hidden = !(outerWidth?.good && outerHeight?.good);
+      renderRescue(outerWidth, outerHeight);
+      renderComparison(width.value, height.value, mat.value);
+
+      copyButton.disabled = !(outerWidth && outerHeight);
+      copyText = '';
+      if (outerWidth && outerHeight) {
+        copyText = [
+          '裱框規格｜魯班尺',
+          `畫心／內徑：寬 ${decimal.format(width.value)} × 高 ${decimal.format(height.value)} cm`,
+          `框樣：${frame.name}（雙邊 ${presetLabel(frame)}）`,
+          `卡紙／留白：單邊 ${decimal.format(mat.value)} cm`,
+          `外徑寬：${describeResult(outerWidth)}`,
+          `外徑高：${describeResult(outerHeight)}`
+        ].join('\n');
+      }
+    }
+
+    function renderLookup() {
+      const query = find('lookup-search').value.trim();
+      const goodOnly = find('lookup-good-only').checked;
+      const matches = rulerEntries.filter(({ word, good }) => word.includes(query) && (!goodOnly || good));
+      find('lookup-count').textContent = matches.length ? `共 ${matches.length} 筆尺寸` : '找不到符合的尺寸。';
+      find('lookup-results').replaceChildren(...matches.map(({ size, word, good }) => {
+        const item = newElement('li');
+        item.append(newElement('span', 'number', `${size} cm`), newElement('strong', good ? 'good-word' : '', word), badge(good));
+        return item;
+      }));
+    }
+
+    const tabs = [find('calculate-tab'), find('lookup-tab')];
+    function selectTab(active, focus = false) {
+      for (const tab of tabs) {
+        const isActive = tab === active;
+        tab.setAttribute('aria-selected', String(isActive));
+        tab.tabIndex = isActive ? 0 : -1;
+        find(tab.getAttribute('aria-controls')).hidden = !isActive;
+      }
+      if (focus) active.focus();
+    }
+
+    for (const tab of tabs) {
+      tab.addEventListener('click', () => selectTab(tab));
+      tab.addEventListener('keydown', (event) => {
+        const candidates = { ArrowLeft: tabs.find((other) => other !== tab), ArrowRight: tabs.find((other) => other !== tab), Home: tabs[0], End: tabs.at(-1) };
+        if (!Object.hasOwn(candidates, event.key)) return;
+        event.preventDefault();
+        selectTab(candidates[event.key], true);
+      });
+    }
+
+    [widthInput, heightInput, matInput].forEach((input) => input.addEventListener('input', renderCalculation));
+    find('swap').addEventListener('click', () => {
+      [widthInput.value, heightInput.value] = [heightInput.value, widthInput.value];
+      renderCalculation();
+    });
+    find('clear').addEventListener('click', () => {
+      for (const input of [widthInput, heightInput]) input.value = '';
+      renderCalculation();
+      widthInput.focus();
+    });
+    customWidthInput.addEventListener('input', () => {
+      const width = readNumber(customWidthInput, true);
+      showCustomStatus(width.invalid ? '自訂框寬請輸入 0 或正數。' : '', width.invalid);
+      chooseFrame(temporaryFrameId);
+    });
+    useCustom.addEventListener('click', () => {
+      const width = readNumber(customWidthInput, true);
+      if (width.value === null) {
+        showCustomStatus('請輸入自訂框寬（已 ×2 的公分數）。', true);
+        customWidthInput.focus();
+        return;
+      }
+      showCustomStatus('已套用自訂框寬。');
+      chooseFrame(temporaryFrameId);
+    });
+    find('save-custom').addEventListener('click', () => {
+      const name = customNameInput.value.trim();
+      const allowance = readNumber(customWidthInput, true).value;
+      if (allowance === null || !name) {
+        showCustomStatus(allowance === null ? '請輸入自訂框寬（已 ×2 的公分數）。' : '請輸入框樣名稱。', true);
+        (allowance === null ? customWidthInput : customNameInput).focus();
+        return;
+      }
+      const id = `custom-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      selectedFrameId = id;
+      saveFrames([...(storedFrames() ?? customFrames), { id, name, allowance }], `已新增並套用「${name}」。`);
+      customNameInput.value = '';
+    });
+    window.addEventListener('storage', (event) => {
+      if (event.key !== storageKey && event.key !== null) return;
+      customFrames = storedFrames() ?? [];
+      if (!selectedFrame()) selectedFrameId = frames[0].id;
+      renderCustomFrames();
+      renderCalculation();
+    });
+    find('lookup-search').addEventListener('input', renderLookup);
+    find('lookup-good-only').addEventListener('change', renderLookup);
+
+    copyButton.addEventListener('click', async () => {
+      const request = ++copyRequest;
+      const text = copyText;
+      let copied = false;
+      try {
+        await navigator.clipboard.writeText(text);
+        copied = true;
+      } catch {
+        if (request !== copyRequest) return;
+        copyFallback.value = text;
+        copyFallback.hidden = false;
+        copyFallback.focus({ preventScroll: true });
+        copyFallback.select();
+        try {
+          copied = document.execCommand('copy');
+        } catch {
+          copied = false;
+        }
+        if (copied) {
+          copyFallback.hidden = true;
+          copyButton.focus({ preventScroll: true });
+        }
+      }
+      if (request === copyRequest) {
+        find('copy-status').textContent = copied ? '規格已複製，可以貼到 LINE。' : '規格已選取，可長按或按 Ctrl／⌘ + C 複製。';
+      }
+    });
+
+    prepareFrames();
+    renderCustomFrames();
+    renderCalculation();
+    renderLookup();
+  </script>
+</body>
+</html>
