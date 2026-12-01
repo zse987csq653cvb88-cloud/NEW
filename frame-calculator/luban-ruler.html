@@ -95,6 +95,13 @@
     .panel-head { justify-content: space-between; margin-bottom: .9rem; }
     .dim-fields, .frame-grid, .results, .custom-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
     .mat-field { margin-top: .8rem; }
+    .mat-auto { margin-top: .65rem; }
+    .mat-auto-buttons { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .4rem; margin-top: .3rem; }
+    .mat-auto-buttons > button { min-width: 0; padding-inline: .3rem; }
+    .mat-auto-buttons > button[aria-pressed='true'] { border-color: var(--green); background: var(--soft-green); box-shadow: inset 0 0 0 1px var(--green); }
+    .mat-auto-note:not(:empty) { margin-top: .4rem; color: var(--green-dark); overflow-wrap: anywhere; }
+    .mat-ref { margin-top: .5rem; }
+    .mat-ref ul { margin: .25rem 0 0; padding-left: 1.2rem; color: var(--muted); font-size: .85rem; }
     .hint, .status, .result-note { color: var(--muted); font-size: .875rem; }
     .hint { margin-top: .3rem; }
     .status:not(:empty) { margin-top: .45rem; }
@@ -263,6 +270,26 @@
         </div>
         <label class="mat-field"><span>額外卡紙／留白（單邊 cm）</span><input id="mat" type="number" inputmode="decimal" min="0" step="any" placeholder="0" aria-describedby="mat-hint dimension-status"></label>
         <p class="hint" id="mat-hint">寬、高各加兩側卡紙。沒有卡紙可留空。</p>
+        <div class="mat-auto" role="group" aria-labelledby="mat-auto-label">
+          <p class="hint" id="mat-auto-label">卡紙自動加大（依畫心短邊算單邊留白）</p>
+          <div class="mat-auto-buttons">
+            <button type="button" data-mat-mode="off" aria-pressed="true">手動</button>
+            <button type="button" data-mat-mode="narrow" aria-pressed="false">窄</button>
+            <button type="button" data-mat-mode="standard" aria-pressed="false">標準</button>
+            <button type="button" data-mat-mode="wide" aria-pressed="false">寬</button>
+          </div>
+          <p class="hint mat-auto-note" id="mat-auto-note" aria-live="polite"></p>
+          <details class="mat-ref">
+            <summary>網路上常見的卡紙留白（單邊）</summary>
+            <ul>
+              <li>8×10 吋（約 20×25 cm）以下：約 5 cm（2 吋）</li>
+              <li>11×14～16×20 吋：約 6.4～7.6 cm（2.5～3 吋）</li>
+              <li>更大的作品：約 7.6～10 cm（3～4 吋）</li>
+              <li>常見算法：短邊的 15～20%；下緣可再多 0.6～1.3 cm（視覺上較穩）</li>
+              <li>卡紙邊寬最好不小於框條面寬</li>
+            </ul>
+          </details>
+        </div>
         <p class="status error" id="dimension-status" aria-live="polite"></p>
 
         <section class="fit-panel" aria-labelledby="fit-heading">
@@ -422,6 +449,42 @@
     const temporaryFrameId = 'temporary';
     const shapeNames = { rectangle: '長方形', square: '正方形' };
     const shapeButtons = [...document.querySelectorAll('[data-fit-shape]')];
+    // 卡紙自動加大：單邊留白 = 畫心短邊 × 比例，限制在上下限內，再取到 0.5 cm。
+    const matModes = Object.freeze({
+      narrow: { label: '窄', ratio: 0.15, min: 4, max: 8 },
+      standard: { label: '標準', ratio: 0.2, min: 5, max: 10 },
+      wide: { label: '寬', ratio: 0.25, min: 6, max: 12 }
+    });
+    const matModeButtons = [...document.querySelectorAll('[data-mat-mode]')];
+    let matMode = 'off';
+
+    function autoMatWidth(width, height, mode) {
+      const { ratio, min, max } = matModes[mode];
+      const shortSide = Math.min(width, height);
+      const raw = shortSide * ratio;
+      const clamped = Math.min(max, Math.max(min, raw));
+      return { shortSide, raw, value: Math.round(clamped * 2) / 2 };
+    }
+
+    // 自動模式下，依目前寬高回填卡紙欄位，並顯示算法說明。
+    function syncAutoMat(width, height) {
+      const note = find('mat-auto-note');
+      for (const button of matModeButtons) button.setAttribute('aria-pressed', String(button.dataset.matMode === matMode));
+      if (matMode === 'off') {
+        note.textContent = '';
+        return;
+      }
+      const mode = matModes[matMode];
+      if (width === null || height === null) {
+        matInput.value = '';
+        note.textContent = `輸入寬、長後，會自動帶入「${mode.label}」卡紙留白。`;
+        return;
+      }
+      const { shortSide, raw, value } = autoMatWidth(width, height, matMode);
+      matInput.value = String(value);
+      note.textContent = `${mode.label}：短邊 ${decimal.format(shortSide)} × ${mode.ratio * 100}% = ${withDecimal.format(raw)} cm，限制在 ${mode.min}～${mode.max} cm，取單邊 ${withDecimal.format(value)} cm。`
+        + `卡紙外圍 ${decimal.format(width + 2 * value)} × ${decimal.format(height + 2 * value)} cm。`;
+    }
     const fitRatio = find('fit-ratio');
     let requestedShape = null;
     let manualFrameId = null;
@@ -754,6 +817,7 @@
       copyFallback.hidden = true;
       const width = readNumber(widthInput);
       const height = readNumber(heightInput);
+      syncAutoMat(width.value, height.value);
       const mat = readNumber(matInput, true, 0);
       const errors = [];
       if (width.invalid || height.invalid) errors.push('寬、高請輸入大於 0 的公分數。');
@@ -789,7 +853,7 @@
           '裱框規格｜魯班尺',
           `畫心／內徑：寬 ${decimal.format(width.value)} × 高 ${decimal.format(height.value)} cm`,
           `框樣：${frame.name}（雙邊 ${presetLabel(frame)}）`,
-          `卡紙／留白：單邊 ${decimal.format(mat.value)} cm`,
+          `卡紙／留白：單邊 ${decimal.format(mat.value)} cm${matMode === 'off' ? '' : `（自動加大・${matModes[matMode].label}）`}`,
           `外徑寬：${describeResult(outerWidth)}`,
           `外徑高：${describeResult(outerHeight)}`
         ].join('\n');
@@ -829,6 +893,14 @@
       });
     }
 
+    // 使用者自己改卡紙欄位時，視為手動輸入，關閉自動加大。
+    matInput.addEventListener('input', () => { matMode = 'off'; });
+    for (const button of matModeButtons) {
+      button.addEventListener('click', () => {
+        matMode = button.dataset.matMode;
+        renderCalculation();
+      });
+    }
     [widthInput, heightInput, matInput].forEach((input) => input.addEventListener('input', renderCalculation));
     fitRatio.addEventListener('change', renderCalculation);
     for (const button of shapeButtons) {
