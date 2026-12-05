@@ -119,6 +119,15 @@ function readPrice(raw) {
 }
 const money=n=>new Intl.NumberFormat('zh-TW',{maximumFractionDigits:2}).format(n);
 function saveCost(){try{localStorage.setItem('yixin-cost-v1',JSON.stringify(costState))}catch{}}
+// 一次性同步上一版的 3×6 PS 進價；不改其他品項、自訂價或歷史紀錄。
+if (!costState.ps36PriceRevision) {
+ const oldPS = costState.prices?.ps36;
+ if (oldPS === 320 || oldPS === '320') {
+  costState.prices.ps36 = priceCatalog.find(p => p.id === 'ps36').price;
+ }
+ costState.ps36PriceRevision = 1;
+ saveCost();
+}
 function unitPrice(p){return costState.prices[p.id]??p.price}
 // 壓克力尺寸跟著「壓克力原料規格」設定走，裁切圖與成本用同一張板。
 function acrylicItem(){let d=($('acrylicSize')?.value||'3,6').split(',').map(Number);return priceCatalog.find(p=>p.portion&&p.size[0]===d[0]&&p.size[1]===d[1])}
