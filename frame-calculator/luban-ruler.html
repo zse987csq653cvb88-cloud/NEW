@@ -262,6 +262,7 @@
           <div class="actions">
             <button id="swap" type="button">寬高互換</button>
             <button id="clear" type="button">清空尺寸</button>
+            <button id="undo-clear" type="button" hidden>復原清空</button>
           </div>
         </div>
         <div class="dim-fields">
@@ -271,7 +272,7 @@
         <label class="mat-field"><span>額外卡紙／留白（單邊 cm）</span><input id="mat" type="number" inputmode="decimal" min="0" step="any" placeholder="0" aria-describedby="mat-hint dimension-status"></label>
         <p class="hint" id="mat-hint">寬、高各加兩側卡紙。沒有卡紙可留空。</p>
         <div class="mat-auto" role="group" aria-labelledby="mat-auto-label">
-          <p class="hint" id="mat-auto-label">卡紙自動加大（依畫心短邊算單邊留白）</p>
+          <p class="hint" id="mat-auto-label">卡紙自動加大（依畫心短邊算單邊留白；再按一次同一個按鈕可回到手動）</p>
           <div class="mat-auto-buttons">
             <button type="button" data-mat-mode="off" aria-pressed="true">手動</button>
             <button type="button" data-mat-mode="narrow" aria-pressed="false">窄</button>
@@ -457,6 +458,8 @@
     });
     const matModeButtons = [...document.querySelectorAll('[data-mat-mode]')];
     let matMode = 'off';
+    let manualMatValue = '';   // 切到自動前，使用者自己填的卡紙數字，切回「手動」時還原。
+    let clearSnapshot = null;  // 按「清空尺寸」前的狀態，供「復原清空」使用。
 
     function autoMatWidth(width, height, mode) {
       const { ratio, min, max } = matModes[mode];
@@ -476,7 +479,7 @@
       }
       const mode = matModes[matMode];
       if (width === null || height === null) {
-        matInput.value = '';
+        // 還沒有尺寸時不動卡紙欄位，避免已輸入的數字消失。
         note.textContent = `輸入寬、長後，會自動帶入「${mode.label}」卡紙留白。`;
         return;
       }
@@ -894,14 +897,21 @@
     }
 
     // 使用者自己改卡紙欄位時，視為手動輸入，關閉自動加大。
-    matInput.addEventListener('input', () => { matMode = 'off'; });
+    matInput.addEventListener('input', () => { matMode = 'off'; manualMatValue = matInput.value; });
     for (const button of matModeButtons) {
       button.addEventListener('click', () => {
-        matMode = button.dataset.matMode;
+        // 再按一次目前的自動模式，等同回到手動。
+        const next = button.dataset.matMode === matMode ? 'off' : button.dataset.matMode;
+        const restoring = next === 'off' && matMode !== 'off';
+        if (matMode === 'off' && next !== 'off') manualMatValue = matInput.value;
+        if (restoring) matInput.value = manualMatValue;
+        matMode = next;
         renderCalculation();
+        if (restoring) find('mat-auto-note').textContent = '已回到手動，卡紙留白還原成你原本填的數字。';
       });
     }
     [widthInput, heightInput, matInput].forEach((input) => input.addEventListener('input', renderCalculation));
+    for (const input of [widthInput, heightInput]) input.addEventListener('input', () => { clearSnapshot = null; find('undo-clear').hidden = true; });
     fitRatio.addEventListener('change', renderCalculation);
     for (const button of shapeButtons) {
       button.addEventListener('click', () => {
@@ -918,9 +928,31 @@
       renderCalculation();
     });
     find('clear').addEventListener('click', () => {
+      if (widthInput.value !== '' || heightInput.value !== '') {
+        clearSnapshot = {
+          width: widthInput.value, height: heightInput.value, mat: matInput.value,
+          matMode, manualMatValue, requestedShape, manualFrameId
+        };
+        find('undo-clear').hidden = false;
+      }
       for (const input of [widthInput, heightInput]) input.value = '';
       requestedShape = null;
       chooseFrame(null);
+      widthInput.focus();
+    });
+    find('undo-clear').addEventListener('click', () => {
+      if (!clearSnapshot) return;
+      const s = clearSnapshot;
+      widthInput.value = s.width;
+      heightInput.value = s.height;
+      matInput.value = s.mat;
+      matMode = s.matMode;
+      manualMatValue = s.manualMatValue;
+      requestedShape = s.requestedShape;
+      manualFrameId = s.manualFrameId;
+      clearSnapshot = null;
+      find('undo-clear').hidden = true;
+      renderCalculation();
       widthInput.focus();
     });
     customWidthInput.addEventListener('input', () => {
